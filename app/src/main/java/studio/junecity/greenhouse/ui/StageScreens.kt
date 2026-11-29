@@ -76,7 +76,31 @@ import kotlin.math.roundToInt
 
 @Composable fun StageScreen(state:GreenhouseUiState,status:DeviceStatus,now:LocalDateTime,onNavigate:(AppScreen)->Unit,onMetric:(Metric)->Unit,onRefresh:()->Unit,onSaveKey:(String)->Unit,onMoveSensor:(String,Double,Double)->Unit,onAssignZone:(String,String)->Unit,onSaveZip:(String)->Unit,onRefreshWeather:()->Unit,onUpdateGreenhouse:(String,Double,Double)->Unit,onUpdatePreferences:((AppPreferences)->AppPreferences)->Unit,modifier:Modifier=Modifier,openSensors:Boolean=false,onRestored:()->Unit={},onVolume:()->Unit={},onHistoryDay:suspend (Long)->List<HistoryReading> = { emptyList() },onSensorsChanged:()->Unit={}){ApprovedFrame(state.screen,status,now,onNavigate,modifier,state=state){d,t->val stageText:(Float)->androidx.compose.ui.unit.TextUnit={value->t(value*.72f)};when(state.screen){AppScreen.Zones->ZonesContent(state,d,stageText,onMetric,onMoveSensor,onVolume);AppScreen.History->HistoryContent(state,d,stageText,onMetric,onHistoryDay);AppScreen.Cameras->CameraContent(state,d,stageText){quality->onUpdatePreferences{it.copy(cameraStreamQuality=quality)}};AppScreen.Settings->SettingsContent(state,d,t,onRefresh,onSaveKey,onAssignZone,onSaveZip,onRefreshWeather,onUpdateGreenhouse,onUpdatePreferences,openSensors,onRestored,onSensorsChanged);else->Unit}}}
 
-@Composable private fun MetricControls(active:Metric,d:(Float)->androidx.compose.ui.unit.Dp,t:(Float)->androidx.compose.ui.unit.TextUnit,onMetric:(Metric)->Unit){val labels=listOf(Triple(Metric.Temperature,"Temperature",DashboardIcon.Thermometer),Triple(Metric.Humidity,"Humidity",DashboardIcon.Droplet),Triple(Metric.Vpd,"VPD",DashboardIcon.Gauge),Triple(Metric.DewPoint,"Dew Point",DashboardIcon.Droplet));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(d(16f))){labels.forEach{(m,label,icon)->val selected=m==active;Row(Modifier.weight(1f).height(d(72f)).background(if(selected)DashboardTokens.Amber else Color(0x90001317),RoundedCornerShape(d(28f))).border(d(2f),if(selected)DashboardTokens.AmberBright else DashboardTokens.PanelEdge,RoundedCornerShape(d(28f))).clickable{onMetric(m)},horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){DashboardIconView(icon,if(selected)DashboardTokens.Background else if(m==Metric.Humidity||m==Metric.DewPoint)DashboardTokens.Blue else Color.White,Modifier.size(d(26f)));Spacer(Modifier.width(d(10f)));Text(label,color=if(selected)DashboardTokens.Background else Color.White,fontSize=t(18f),fontWeight=FontWeight.Bold)}}}}
+@Composable private fun MetricControls(active: Metric?, d: (Float)->androidx.compose.ui.unit.Dp,
+    t: (Float)->androidx.compose.ui.unit.TextUnit, onMetric: (Metric)->Unit, onElectricity: (() -> Unit)? = null) {
+    val labels = buildList<Triple<Metric?, String, DashboardIcon>> {
+        add(Triple(Metric.Temperature, "Temperature", DashboardIcon.Thermometer))
+        add(Triple(Metric.Humidity, "Humidity", DashboardIcon.Droplet))
+        add(Triple(Metric.Vpd, "VPD", DashboardIcon.Gauge))
+        add(Triple(Metric.DewPoint, "Dew Point", DashboardIcon.Droplet))
+        if (onElectricity != null) add(Triple(null, "Electricity", DashboardIcon.Plug))
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(d(if (onElectricity == null) 16f else 8f))) {
+        labels.forEach { (metric, label, icon) ->
+            val selected = metric == active
+            val shape = RoundedCornerShape(d(28f))
+            Row(Modifier.weight(1f).height(d(72f))
+                .background(if (selected) DashboardTokens.Amber else Color(0x90001317), shape)
+                .border(d(2f), if (selected) DashboardTokens.AmberBright else DashboardTokens.PanelEdge, shape)
+                .clickable { if (metric != null) onMetric(metric) else onElectricity?.invoke() },
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                DashboardIconView(icon, if (selected) DashboardTokens.Background else if (metric == Metric.Humidity || metric == Metric.DewPoint) DashboardTokens.Blue else Color.White, Modifier.size(d(26f)))
+                Spacer(Modifier.width(d(if (onElectricity == null) 10f else 6f)))
+                Text(label, color = if (selected) DashboardTokens.Background else Color.White, fontSize = t(18f), fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
 
 @Composable private fun ZonesContent(state:GreenhouseUiState,d:(Float)->androidx.compose.ui.unit.Dp,t:(Float)->androidx.compose.ui.unit.TextUnit,onMetric:(Metric)->Unit,onMove:(String,Double,Double)->Unit,onVolume:()->Unit){var insight by remember { mutableStateOf<Insight?>(null) };insight?.let { InsightsDialog(it,state,d,t){insight=null} };val g=state.preferences.activeGreenhouse;val fresh=state.sensors.filter{it.greenhouseId==g.id&&it.isFresh()};val samples=SpatialInterpolator.samples(fresh,g,state.metric);val center=SpatialInterpolator.center(samples,g);val shapeLabel=g.areaLabel();val editable=state.standalone || state.preferences.cameraMode!=CameraMode.ViewerClient;Column(Modifier.fillMaxSize()){Row(Modifier.height(d(74f)),horizontalArrangement=Arrangement.spacedBy(d(18f))){NeonPanel(Modifier.weight(.30f).fillMaxHeight()){Row(Modifier.fillMaxSize().padding(horizontal=d(25f)),verticalAlignment=Alignment.CenterVertically){DashboardIconView(DashboardIcon.HeatMap,Color.White,Modifier.size(d(30f)));Spacer(Modifier.width(d(20f)));Text("${g.name} · $shapeLabel",color=Color.White,fontSize=t(18f),fontWeight=FontWeight.Bold)}};Box(Modifier.weight(.70f)){MetricControls(state.metric,d,t,onMetric)}};Spacer(Modifier.height(d(14f)));Row(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(d(14f))){Column(Modifier.weight(.18f).fillMaxHeight(),verticalArrangement=Arrangement.spacedBy(d(12f))){ZoneStat("Avg Temp",formatTemp(SpatialInterpolator.greenhouseAverage(fresh,g,Metric.Temperature)),DashboardIcon.Thermometer,Color.White,d,t,Modifier.weight(1f));ZoneStat("Avg Humidity",formatHumidity(SpatialInterpolator.greenhouseAverage(fresh,g,Metric.Humidity)),DashboardIcon.Droplet,DashboardTokens.Blue,d,t,Modifier.weight(1f));ZoneStat("Sensors","${fresh.size} Online",DashboardIcon.Wifi,DashboardTokens.Green,d,t,Modifier.weight(1f))};NeonPanel(Modifier.weight(.51f).fillMaxHeight()){Column(Modifier.fillMaxSize().padding(d(18f))){Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(if(editable) "Zone Heat Map" else "Zone Heat Map · Server layout",color=Color.White,fontSize=t(23f),fontWeight=FontWeight.Bold);Text("Center ${formatMetric(center,state.metric)}  ·  ${g.dimensionsLabel()} footprint",color=Color.White,fontSize=t(15f),fontWeight=FontWeight.Bold)};Spacer(Modifier.height(d(10f)));HeatMap(samples,state.metric,g,fresh,d,t,onMove,Modifier.weight(1f).fillMaxWidth(),editable=editable,showFans=true)}};NeonPanel(Modifier.weight(.31f).fillMaxHeight()){Column(Modifier.fillMaxSize().padding(7.dp)) {
     ZoneTools(onVolume, { insight = Insight.Compare }, { insight = Insight.Replay })
@@ -199,6 +223,26 @@ import kotlin.math.roundToInt
     onHistoryDay: suspend (Long) -> List<HistoryReading>) {
     var overnight by remember { mutableStateOf(false) }
     if (overnight) InsightsDialog(Insight.Overnight,state,d,t){ overnight = false }
+    var electricity by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.height(d(72f)),horizontalArrangement=Arrangement.spacedBy(d(18f))) {
+            NeonPanel(Modifier.weight(.23f).fillMaxHeight()) {
+                Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
+                    DashboardIconView(DashboardIcon.Calendar,Color.White,Modifier.size(d(28f)))
+                    InsightButton("Overnight report"){ overnight=true }
+                }
+            }
+            Box(Modifier.weight(.77f)) {
+                MetricControls(if (electricity) null else state.metric, d, t, { electricity = false; onMetric(it) },
+                    onElectricity = { electricity = true })
+            }
+        }
+        Spacer(Modifier.height(d(12f)))
+        if (electricity) ElectricityHistory(state) else ClimateHistory(state, d, onHistoryDay)
+    }
+}
+
+@Composable private fun ClimateHistory(state: GreenhouseUiState, d: (Float)->androidx.compose.ui.unit.Dp, onHistoryDay: suspend (Long) -> List<HistoryReading>) {
     var hours by remember { mutableIntStateOf(24) }
     val exportHistory = historyExporter(state)
     var inspectDay by remember(hours, state.preferences.activeGreenhouseId) { mutableStateOf<Long?>(null) }
@@ -225,16 +269,6 @@ import kotlin.math.roundToInt
     var cursor by remember(hours, state.metric, inspectDay) { mutableStateOf<Long?>(null) }
     val metric = state.metric
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.height(d(72f)),horizontalArrangement=Arrangement.spacedBy(d(18f))) {
-            NeonPanel(Modifier.weight(.30f).fillMaxHeight()) {
-                Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
-                    DashboardIconView(DashboardIcon.Calendar,Color.White,Modifier.size(d(28f)))
-                    InsightButton("Overnight report"){ overnight=true }
-                }
-            }
-            Box(Modifier.weight(.70f)){ MetricControls(metric,d,t,onMetric) }
-        }
-        Spacer(Modifier.height(d(12f)))
         Row(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(d(14f))) {
             NeonPanel(Modifier.weight(.7f).fillMaxHeight()) {
                 Column(Modifier.fillMaxSize().padding(horizontal=12.dp, vertical=6.dp)) {

@@ -32,6 +32,18 @@ class ShellySensorsTest {
         }
     }
 
+    @Test fun legacyDisplayLightReachesReadingsAndCurrentObjectTakesPriority() {
+        val sensor = GoveeSensor("shelly:fixture", ShellyModel.Display.sku, "Display")
+        fun reading(level: Int, vararg tail: Int) = ShellyAdvertisement(sensor.id, ShellyModel.Display,
+            ShellyBeacon.parse(bytes(0x40, 0x1e, level, 0x2e, 50, 0x45, 200, 0, *tail))!!, 10_000)
+        listOf("Dark", "Twilight", "Bright").forEachIndexed { code, expected ->
+            assertEquals(expected, reading(code).update(sensor)?.lightLevel)
+        }
+        assertNull(reading(255).update(sensor)?.lightLevel)
+        assertNull(reading(2).update(sensor.copy(sku = ShellyModel.HT.sku))?.lightLevel)
+        assertEquals("Bright", reading(1, 0x64, 2).update(sensor)?.lightLevel)
+    }
+
     @Test fun regularBeaconsSupportFreezingTemperaturesWithoutInventingLight() {
         val beacon = ShellyBeacon.parse(bytes(0x40,1,70,0x2e,95,0x3a,1,0x45,0xce,0xff))!!
         assertEquals(70, beacon.batteryPercent)

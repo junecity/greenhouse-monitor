@@ -29,6 +29,24 @@ class PlugMeterTest {
         assertEquals(3000.0,book.getDouble("unallocatedWh"),0.001)
         assertFalse(rows.has("2026-11-29"))
     }
+    @Test fun chartKeepsDatedGapsSeparateFromDailyAndLegacyTotals() {
+        val first = java.time.LocalDate.parse("2026-11-27")
+        val last = first.plusDays(3)
+        book.put("unallocatedWh", 9000.0)
+        sample("2026-11-27T12:00:00Z", 0)
+        sample("2026-11-27T18:00:00Z", 500)
+        sample("2026-11-30T12:00:00Z", 6500)
+        sample("2026-11-30T12:00:00Z", 6500)
+        sample("2026-11-30T12:20:00Z", 10)
+        sample("2026-11-30T12:40:00Z", 10)
+        val bars = studio.junecity.greenhouse.ui.usageBars(book, first, last)
+        assertEquals(listOf(.5, 6.0, 0.0), bars.map { it.kwh })
+        assertEquals(first, bars[1].start)
+        assertEquals(last, bars[1].end)
+        assertTrue(bars[1].gap)
+        assertFalse(bars[2].gap)
+        assertEquals(15000.0, book.getDouble("unallocatedWh"), 0.01)
+    }
     @Test fun acceptsLocalAddressesOnly(){
         for(s in listOf("192.168.1.10","10.0.2.2:19081","172.31.0.4")) assertEquals(s,localPlugAddress(s))
         for(s in listOf("amazon.com","8.8.8.8","127.0.0.1","192.168.1.2/admin","10.0.0.1:70000","010.8.8.8","172.32.0.1")) assertNull(localPlugAddress(s))

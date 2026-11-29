@@ -47,7 +47,8 @@ internal data class ShellyBeacon(val temperatureF: Double?, val humidity: Double
             var batteryLow: Boolean? = null
             var temp: Double? = null
             var rh: Double? = null
-            var light: String? = null
+            var lightCode: Int? = null
+            var legacyLightCode: Int? = null
             var type: Int? = null
             var offset = 1
             while (offset < data.size) {
@@ -66,11 +67,15 @@ internal data class ShellyBeacon(val temperatureF: Double?, val humidity: Double
                     0x15 -> batteryLow = when (value) { 0 -> false; 1 -> true; else -> null }
                     2, 0x45 -> temp = value.toShort() / (if (tag == 2) 100.0 else 10.0) * 1.8 + 32
                     3, 0x2e -> rh = (value / (if (tag == 3) 100.0 else 1.0)).takeIf { it in 0.0..100.0 }
-                    0x64 -> light = listOf("Dark", "Twilight", "Bright").getOrNull(value)
+                    // Display firmware before 1.2.20 sent the three levels in 0x1E.
+                    // On newer firmware that field is binary and 0x64 carries the level.
+                    0x1e -> legacyLightCode = value
+                    0x64 -> lightCode = value
                     0xf0 -> type = value
                 }
                 offset += size
             }
+            val light = (lightCode ?: legacyLightCode)?.let { listOf("Dark", "Twilight", "Bright").getOrNull(it) }
             return ShellyBeacon(temp, rh, light, type, false, batteryPercent, batteryLow)
         }
     }

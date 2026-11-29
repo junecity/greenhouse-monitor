@@ -1,5 +1,10 @@
 # Greenhouse Monitor — Codex project memory (AGENTS.md)
 
+## 2026-11-28 · Greenhouse Studio 2.49.14 (120) · Electricity history and Shelly light
+
+- History → Electricity observes the selected house’s local or synced plug ledger. Show recorded days and distinct dated multi-day gaps with their full energy. Older undated totals stay separate. The current regional kWh price supplies optional estimated cost.
+- ShellyBeacon reads the display sensor’s legacy 0x1E light level and gives current 0x64 priority. Update the phone collecting Bluetooth to record future light. Simulated display packets, local and synced light history, server meter snapshots and both History modes were tested on Android 15. Physical light reception remains unverified.
+
 ## 2026-11-28 · Greenhouse Studio 2.49.13 (119) · Power plug setup style
 
 - PowerPlugDialog owns the shared Energy palette so Settings and Energy render the same controls. Keep the dialog sized to its content with a scrollable body and nearby devices selectable by Bluetooth address. PowerPlugSetupTest checks selection and the primary action in portrait and landscape. Tested with simulated discovery on Android 15. The signed development APK and screen captures are in build-out/2.49.13-plug-style/.

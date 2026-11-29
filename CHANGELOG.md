@@ -2,6 +2,12 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-11-28 — Greenhouse Studio 2.49.14 (120) · Electricity history and Shelly display light
+
+- Added Electricity to History with slim selectable daily kWh bars, 7- and 30-day views, and estimated cost when a rate is available. Long cross-date meter gaps appear once with both dates and use a distinct color. Old undated totals remain outside the chart.
+- Standalone phones and greenhouse servers save dated gaps alongside existing totals. Paired viewers read the authorized greenhouse snapshot. The display sensor decoder accepts the legacy light object alongside the modern format introduced by Shelly display firmware 1.2.20. https://shelly-api-docs.shelly.cloud/docs-ble/changelog_mg27/
+- Passed 230 JVM tests, six Android 15 instrumentation checks and lint with zero errors after correcting a chart spacing reference and locale handling. Verified in-place APK installation and the matching signer. Tests used simulated measurements and snapshot transfer. Physical Shelly firmware and live off-site delivery remain unverified. The signed test APK is in build-out/2.49.14-electricity/.
+
 ## 2026-11-28 — Greenhouse Studio 2.49.13 (119) · Power plug setup
 
 - Settings and Energy open the same content-sized dark power panel. Nearby plugs have a selectable row with the device name and Bluetooth address. The monitor button uses the dashboard amber and the device password opens on demand.

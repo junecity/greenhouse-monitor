@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 
 /** Native Compose vectors transcribed from Greenhouse_Individual_Icon_Assets.zip. */
 enum class DashboardIcon(val assetName:String,val paths:List<String>){
+    Plug("plug",listOf("M9 3v5m6-5v5M6 8h12v3a6 6 0 0 1-12 0ZM12 17v4")),
     House("house",listOf("M3 10 12 3l9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z","M9 21v-8h6v8")),
     Layers("layers",listOf("m12 2 10 6-10 6L2 8Z","m2 12 10 6 10-6M2 16l10 6 10-6")),
     ChartBars("chart-bars",listOf("M4 13h2a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1Z","M11 8h2a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z","M18 3h2a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z")),

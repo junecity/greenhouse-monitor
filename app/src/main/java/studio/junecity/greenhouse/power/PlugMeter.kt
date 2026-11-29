@@ -2,6 +2,7 @@ package studio.junecity.greenhouse.power
 
 import android.content.Context
 import androidx.work.*
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -43,11 +44,22 @@ internal fun recordEnergy(book: JSONObject, sample: JSONObject, zone: ZoneId) {
                 val first=delta*(next-start)/(end-start)
                 add(date,first,next-start)
                 add(date.plusDays(1),delta-first,end-next)
-            } else book.put("unallocatedWh",book.optDouble("unallocatedWh",0.0)+delta)
+            } else {
+                val gaps = book.optJSONObject("usageGaps") ?: JSONObject().also {
+                    book.put("legacyGapWh", book.optDouble("unallocatedWh", 0.0))
+                    book.put("usageGaps", it)
+                }
+                val endDate = Instant.ofEpochMilli(end).atZone(zone).toLocalDate()
+                gaps.put(endDate.toString(), JSONObject().put("from", date.toString()).put("wh", delta))
+                book.put("unallocatedWh", book.optDouble("unallocatedWh", 0.0) + delta)
+            }
         }
     }
     book.put("last",sample)
     val oldest=Instant.ofEpochMilli(end).atZone(zone).toLocalDate().minusDays(400).toString()
+    book.optJSONObject("usageGaps")?.let { gaps ->
+        gaps.keys().asSequence().filter { it < oldest }.toList().forEach(gaps::remove)
+    }
     days.keys().asSequence().filter { it<oldest }.toList().forEach(days::remove)
 }
 
@@ -119,6 +131,17 @@ internal class PlugMeter(private val ctx:Context,val scope:String) {
         }
     }
     fun remote():JSONObject = JSONObject(prefs.getString("$scope.remote","{}") ?: "{}")
+    fun historyBooks(remote: Boolean) = kotlinx.coroutines.flow.callbackFlow {
+        val key = if (remote) "$scope.remote" else "$scope.data"
+        fun emitBook() { trySend(prefs.getString(key, null)) }
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, changed ->
+            if (changed == null || changed == key) emitBook()
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        emitBook()
+        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
     fun importRemote(value:JSONObject?) {
         val validated = value?.takeIf { payload ->
             val last = payload.optJSONObject("last") ?: return@takeIf false
