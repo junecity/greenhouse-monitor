@@ -2,6 +2,11 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-11-28 — Greenhouse Studio 2.49.13 (119) · Power plug setup
+
+- Settings and Energy open the same content-sized dark power panel. Nearby plugs have a selectable row with the device name and Bluetooth address. The monitor button uses the dashboard amber and the device password opens on demand.
+- Passed 228 JVM tests and portrait and landscape setup checks on Android 15 with simulated discovery. The UI tests cover selection, the enabled button color, password entry visibility and Back. Lint reported zero errors. Verified the test APK uses the 2.49.12 signer. Physical plug pairing was not exercised in this UI change.
+
 ## 2026-11-28 — Greenhouse Studio 2.49.12 (118) · Bluetooth power plug
 
 - New Shelly Plug US Gen4 connections use Bluetooth from the standalone phone or greenhouse server. Settings → Devices → Shelly power plug and Energy → Power plug share the setup. Android requests Bluetooth access. The app verifies the model, supports a configured device password and uses the plug’s bonding flow on firmware 2 or later.

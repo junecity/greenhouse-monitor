@@ -24,6 +24,11 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+internal val energyColors = darkColorScheme(primary = DashboardTokens.Amber, onPrimary = DashboardTokens.Background,
+        surface = DashboardTokens.Panel, onSurface = DashboardTokens.White, onSurfaceVariant = DashboardTokens.Muted,
+        outline = DashboardTokens.MutedDark, outlineVariant = DashboardTokens.PanelEdge,
+        secondaryContainer = DashboardTokens.Amber, onSecondaryContainer = DashboardTokens.Background)
+
 internal fun money(value: Double?) = value?.let { NumberFormat.getCurrencyInstance(Locale.US).format(it) } ?: "—"
 private fun priceLabel(value: Double) = NumberFormat.getCurrencyInstance(Locale.US).apply {
     maximumFractionDigits = 6
@@ -87,9 +92,7 @@ internal fun NightHeatingContent(state: GreenhouseUiState, store: HeatingStore, 
     val analog = remember(points, learned, night?.outdoorMean) {
         night?.outdoorMean?.let { nightBehavior(points, requireNotNull(learned).fahrenheit, it) }
     }
-    MaterialTheme(colorScheme = darkColorScheme(primary = DashboardTokens.Amber, onPrimary = DashboardTokens.Background,
-        surface = DashboardTokens.Panel, onSurface = DashboardTokens.White, onSurfaceVariant = DashboardTokens.Muted,
-        secondaryContainer = DashboardTokens.Amber, onSecondaryContainer = DashboardTokens.Background)) {
+    MaterialTheme(colorScheme = energyColors) {
         if (powerOpen) PowerPlugDialog(state, store, { powerOpen = false })
         if (waterOpen) WaterHeatDialog(state, store, learned, nights.firstOrNull(), settings.unit, coefficient, rate) { waterOpen = false }
         Surface(modifier = Modifier.fillMaxSize(),

@@ -1,5 +1,9 @@
 # Greenhouse Monitor — Codex project memory (AGENTS.md)
 
+## 2026-11-28 · Greenhouse Studio 2.49.13 (119) · Power plug setup style
+
+- PowerPlugDialog owns the shared Energy palette so Settings and Energy render the same controls. Keep the dialog sized to its content with a scrollable body and nearby devices selectable by Bluetooth address. PowerPlugSetupTest checks selection and the primary action in portrait and landscape. Tested with simulated discovery on Android 15. The signed development APK and screen captures are in build-out/2.49.13-plug-style/.
+
 ## 2026-11-28 · Greenhouse Studio 2.49.12 (118) · Direct Bluetooth power plug
 
 - Add a Shelly Plug US Gen4 from the collecting phone under Settings → Devices or Energy → Power plug. New setup discovers the plug over Bluetooth and uses Shelly’s GATT RPC service for metering and controls. Existing LAN links still work. The server uploads meter readings in its existing greenhouse snapshot. The plug’s Bluetooth address and credential stay on the collector.
