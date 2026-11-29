@@ -169,6 +169,11 @@ class SecureSettingsStore(private val context: Context) {
     fun cloudDeviceId(): String = stableIdentifier("cloud_device_id", "device")
     fun cloudGreenhouseId(): String = stableIdentifier("cloud_greenhouse_id", "greenhouse")
 
+    internal fun plugCredential(key: String): String? = loadEncrypted("plug.$key")
+    internal fun savePlugCredential(key: String, value: String?) {
+        if (value == null) prefs.edit().remove("plug.$key").apply() else saveEncrypted("plug.$key", value)
+    }
+
     private fun saveEncrypted(preferenceKey: String, value: String) {
         if (value.isBlank()) { prefs.edit().remove(preferenceKey).apply(); return }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")

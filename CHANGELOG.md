@@ -2,6 +2,12 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-11-28 — Greenhouse Studio 2.49.12 (118) · Bluetooth power plug
+
+- New Shelly Plug US Gen4 connections use Bluetooth from the standalone phone or greenhouse server. Settings → Devices → Shelly power plug and Energy → Power plug share the setup. Android requests Bluetooth access. The app verifies the model, supports a configured device password and uses the plug’s bonding flow on firmware 2 or later.
+- Power reads, switch commands, timers and schedules use the selected transport. Existing local Wi-Fi links can reconnect over Bluetooth. The meter’s periodic job can run without an internet connection. A paired viewer receives the collecting server’s readings through the existing snapshot path.
+- Updated the in-app plug tutorial with Bluetooth setup footage and narration. Passed 228 JVM tests, Android lint with zero errors, an Android 15 GATT radio test with Wi-Fi and mobile data disabled, server snapshot isolation and video-library playback. Fixed a Bumble fixture import before the radio test. Verified the signed development APK installs over 2.49.11. The radio test exercised a simulated plug and local snapshot transfer. Physical plug firmware, Android bonding prompts and an off-site customer connection still need hardware verification.
+
 ## 2026-11-28 — Greenhouse Studio 2.49.11 (117) · Phone logout
 
 - Added **Settings → General → Log out** for standalone, viewer and server phones. The confirmation explains the effect on local alerts or greenhouse monitoring. Completion clears the phone’s active credentials, notifications and enrollment, and shows the account welcome screen.

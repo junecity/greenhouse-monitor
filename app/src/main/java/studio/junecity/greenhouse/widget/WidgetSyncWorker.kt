@@ -1,6 +1,7 @@
 package studio.junecity.greenhouse.widget
 
 import android.content.Context
+import studio.junecity.greenhouse.power.*
 import androidx.work.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,10 @@ internal suspend fun syncViewerReadings(context: Context, owner: CloudEnrollment
                     "Server snapshot is missing the greenhouse or sensor inventory"
                 }
                 GreenhouseBackupStore(context, viewerHistorySuffix(owner)).restore(snapshot, CameraMode.ViewerClient)
+                AppPreferencesStore(context).load().greenhouses.forEach { house ->
+                    PlugMeter(context, powerScope(context, owner, house.id)).importRemote(
+                        snapshot.optJSONObject("powerMeters")?.optJSONObject(house.id))
+                }
                 ClimateCardRepository.feedResult(context, owner, failed = false)
                 ClimateWidget.viewerSynced(context, owner, upload)
                 snapshot

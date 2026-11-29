@@ -70,6 +70,7 @@ internal fun NightHeatingContent(state: GreenhouseUiState, store: HeatingStore, 
     val weather = state.weather
     var settings by remember(store) { mutableStateOf(store.settings()) }
     var editing by remember(store) { mutableStateOf(false) }
+    var powerOpen by remember(store.namespace) { mutableStateOf(false) }
     var waterOpen by remember(store) { mutableStateOf(false) }
     var detail by remember { mutableStateOf(false) }
     val now = System.currentTimeMillis()
@@ -89,6 +90,7 @@ internal fun NightHeatingContent(state: GreenhouseUiState, store: HeatingStore, 
     MaterialTheme(colorScheme = darkColorScheme(primary = DashboardTokens.Amber, onPrimary = DashboardTokens.Background,
         surface = DashboardTokens.Panel, onSurface = DashboardTokens.White, onSurfaceVariant = DashboardTokens.Muted,
         secondaryContainer = DashboardTokens.Amber, onSecondaryContainer = DashboardTokens.Background)) {
+        if (powerOpen) PowerPlugDialog(state, store, { powerOpen = false })
         if (waterOpen) WaterHeatDialog(state, store, learned, nights.firstOrNull(), settings.unit, coefficient, rate) { waterOpen = false }
         Surface(modifier = Modifier.fillMaxSize(),
             shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, DashboardTokens.PanelEdge),
@@ -100,6 +102,7 @@ internal fun NightHeatingContent(state: GreenhouseUiState, store: HeatingStore, 
                         Text("${house.name}  ·  ${if (validWeather) weather.location else "ZIP $zip"}",
                             color = DashboardTokens.Muted, fontSize = 14.sp)
                     }
+                    TextButton(onClick = { powerOpen = true }) { Text("Power plug", color = DashboardTokens.Amber) }
                     TextButton(onClick = { waterOpen = true }) { Text("Water storage", color = DashboardTokens.Amber) }
                 }
                 HorizontalDivider(color = DashboardTokens.Divider)

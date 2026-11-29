@@ -1,5 +1,10 @@
 # Greenhouse Monitor — Codex project memory (AGENTS.md)
 
+## 2026-11-28 · Greenhouse Studio 2.49.12 (118) · Direct Bluetooth power plug
+
+- Add a Shelly Plug US Gen4 from the collecting phone under Settings → Devices or Energy → Power plug. New setup discovers the plug over Bluetooth and uses Shelly’s GATT RPC service for metering and controls. Existing LAN links still work. The server uploads meter readings in its existing greenhouse snapshot. The plug’s Bluetooth address and credential stay on the collector.
+- PlugBluetoothRadioTest uses scripts/plug-bluetooth-fixture.py with the emulator netsim HCI port. An Android 15 emulator discovered and controlled the simulated peripheral with Wi-Fi and mobile data off. Checked server snapshot export, viewer import and tutorial playback. Physical Shelly hardware, new-firmware bonding and live internet delivery remain unverified.
+
 ## 2026-11-28 · Greenhouse Studio 2.49.11 (117) · Log out of this phone
 
 - Settings → General → Log out confirms before ending this phone’s Cognito session and enrollment. A server needs pairing again. SecureSettingsStore blocks stale enrollment writes after explicit logout. CloudOnboardingGate restores the last viewer selection only after API registration confirms the same tenant and device. Separate accounts use separate client registrations.

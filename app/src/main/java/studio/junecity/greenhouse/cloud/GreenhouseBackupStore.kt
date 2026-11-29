@@ -1,6 +1,7 @@
 package studio.junecity.greenhouse.cloud
 
 import android.content.Context
+import studio.junecity.greenhouse.power.*
 import org.json.JSONArray
 import org.json.JSONObject
 import studio.junecity.greenhouse.data.HistoryStore
@@ -39,6 +40,14 @@ class GreenhouseBackupStore(private val context: Context, private val historySuf
         return JSONObject().put("dailyLast", daily).put("schema", 2).put("preferences", preferences.exportJson(owner)).put("zones", zoneValues)
             .put("history", readings).also { meta ->
                 val prefs = preferences.load()
+                if (owner?.role == CloudDeviceRole.GreenhouseServer) {
+                    val plugs = JSONObject()
+                    prefs.greenhouses.filter { it.isMonitoring() }.forEach { house ->
+                        val meter = PlugMeter(context, powerScope(context, owner, house.id))
+                        if (meter.link() != null) plugs.put(house.id, meter.book())
+                    }
+                    meta.put("powerMeters", plugs)
+                }
                 currentSensors.writeBackup(meta) { it.inSavedHouses(prefs) }
             }
     }

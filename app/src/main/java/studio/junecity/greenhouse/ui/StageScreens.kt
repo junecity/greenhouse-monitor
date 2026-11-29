@@ -592,6 +592,13 @@ private enum class SettingsCategory(val icon:DashboardIcon){General(DashboardIco
     val owner = secure.cloudEnrollment()
     val viewer = owner?.role == CloudDeviceRole.ViewerClient
     val local=state.standalone || !viewer
+    var powerOpen by remember(owner, state.preferences.activeGreenhouse.id) { mutableStateOf(false) }
+    if (powerOpen) {
+        val heat = remember(owner, state.preferences.activeGreenhouse.id) {
+            studio.junecity.greenhouse.data.HeatingStore(context, owner, state.preferences.activeGreenhouse.id)
+        }
+        PowerPlugDialog(state, heat, { powerOpen = false })
+    }
     var editKey by remember(local){mutableStateOf(local && !state.goveeConnected && state.sensors.isEmpty())}
     var expanded by remember{mutableStateOf<String?>(null)}
     val store = remember(state.standalone, owner) { CurrentSensorStore(context, if (state.standalone) "_standalone" else "") }
@@ -658,6 +665,7 @@ private enum class SettingsCategory(val icon:DashboardIcon){General(DashboardIco
         if(local)item{
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                 ShellyConnections(state.preferences.activeGreenhouse.id, state.preferences.activeGreenhouse.name, { removed = store.removed(); onSensorsChanged() })
+                PanelAction("Shelly power plug") { powerOpen = true }
                 EnvironmentalConnection(state.preferences.activeGreenhouse.id) { removed = store.removed(); onSensorsChanged() }
                 if(editKey){
                     Text("Connect your Govee H5179 sensors",color=Color.White)
