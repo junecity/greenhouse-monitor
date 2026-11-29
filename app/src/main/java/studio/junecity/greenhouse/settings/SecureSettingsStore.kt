@@ -64,6 +64,7 @@ class SecureSettingsStore(private val context: Context) {
     fun sensorKey(enrollment: CloudEnrollment?): String? = when {
         enrollment.isStandaloneClient() -> loadEncrypted("standalone_govee")
         enrollment?.role == CloudDeviceRole.ViewerClient -> null
+        enrollment == null && requiresSignIn() -> null
         else -> goveeApiKey()
     }
     fun saveSensorKey(enrollment: CloudEnrollment?, value: String) {
@@ -89,7 +90,15 @@ class SecureSettingsStore(private val context: Context) {
         if (cloudEnrollment() == expected) apply() else null
     }
 
+    fun requiresSignIn() = prefs.getBoolean("explicit_logout", false)
+
+    fun acceptCloudEnrollment(value: CloudEnrollment) = synchronized(enrollmentWrites) {
+        prefs.edit().remove("explicit_logout").apply()
+        saveCloudEnrollment(value)
+    }
+
     fun saveCloudEnrollment(value: CloudEnrollment) = synchronized(enrollmentWrites) {
+        if (requiresSignIn()) return@synchronized
         val previous = cloudEnrollment()
         if (previous?.role == CloudDeviceRole.GreenhouseServer && previous != value)
             ManagedServerUpdate.forgetEnrollment(context)
@@ -103,7 +112,9 @@ class SecureSettingsStore(private val context: Context) {
         if (updateLockScreen) {
             if (ownerChanged) LockScreenClimate.forget(context) else LockScreenClimate.clear(context)
         }
+        if (cloudDeviceId() != value.deviceId) saveEncrypted("cloud_device_id", value.deviceId)
         saveEncrypted("cloud_enrollment", value.toJson())
+        prefs.edit().remove("last_logout_source").apply()
         ClientTemperatureAlarms.forgetIfOwnerChanged(context, previous, value)
         if (updateLockScreen) ClimateWidget.lockScreenChanged(context)
         ClimateWidget.changed(context)
@@ -116,10 +127,35 @@ class SecureSettingsStore(private val context: Context) {
         prefs.registerOnSharedPreferenceChangeListener(listener)
         return { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    fun clearCloudEnrollment() = synchronized(enrollmentWrites) {
+    // Only restore local data after the API has confirmed the same account on this device.
+    internal fun previousLogout(): CloudEnrollment? =
+        loadEncrypted("last_logout_source")?.let { CloudEnrollment.parse(it) }
+
+    fun returningViewer(verified: CloudEnrollment): CloudEnrollment? =
+        previousLogout()?.takeIf {
+            it.role == CloudDeviceRole.ViewerClient &&
+            verified.role == CloudDeviceRole.ViewerClient && verified.tenantId.isNotBlank() &&
+                it.tenantId == verified.tenantId && it.deviceId == verified.deviceId
+        }
+
+    fun logOut(expected: CloudEnrollment) = synchronized(enrollmentWrites) {
+        check(cloudEnrollment() == expected)
+        if (expected.role == CloudDeviceRole.ViewerClient && expected.tenantId.isNotBlank()) {
+            saveEncrypted("viewer_device.${expected.tenantId}", expected.deviceId)
+        }
+        saveEncrypted("last_logout_source", expected.copy(deviceSecret = null).toJson())
+        clearCloudSession()
+        prefs.edit().remove("cloud_device_id").apply()
+        clearCloudEnrollment(explicitLogout = true)
+        context.getSystemService(android.app.NotificationManager::class.java).cancelAll()
+    }
+
+    fun clearCloudEnrollment(explicitLogout: Boolean = false) = synchronized(enrollmentWrites) {
         ManagedServerUpdate.forgetEnrollment(context)
         // Delayed widget or monitor work can start in a new process immediately after sign-out.
-        check(prefs.edit().remove("cloud_enrollment").commit())
+        val edit = prefs.edit().remove("cloud_enrollment")
+        if (explicitLogout) edit.putBoolean("explicit_logout", true)
+        check(edit.commit())
         if (LockScreenClimate.configured(context)) {
             LockScreenClimate.forget(context)
             ClimateWidget.lockScreenChanged(context)
@@ -129,6 +165,7 @@ class SecureSettingsStore(private val context: Context) {
         context.getSharedPreferences("widget_sync", 0).edit().clear().apply()
         ClimateWidget.changed(context)
     }
+    fun viewerDeviceId(tenantId: String): String = loadEncrypted("viewer_device.$tenantId") ?: cloudDeviceId()
     fun cloudDeviceId(): String = stableIdentifier("cloud_device_id", "device")
     fun cloudGreenhouseId(): String = stableIdentifier("cloud_greenhouse_id", "greenhouse")
 

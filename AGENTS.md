@@ -1,5 +1,10 @@
 # Greenhouse Monitor — Codex project memory (AGENTS.md)
 
+## 2026-11-28 · Greenhouse Studio 2.49.11 (117) · Log out of this phone
+
+- Settings → General → Log out confirms before ending this phone’s Cognito session and enrollment. A server needs pairing again. SecureSettingsStore blocks stale enrollment writes after explicit logout. CloudOnboardingGate restores the last viewer selection only after API registration confirms the same tenant and device. Separate accounts use separate client registrations.
+- The signed development APK is in build-out/2.49.11-logout/. Passed 225 JVM tests and five Android instrumentation cases each on API 29 and 35. Checked the in-place APK upgrade on API 35. Physical handset and live customer sign-in after logout remain unverified.
+
 ## 2026-11-18 · Greenhouse Studio 2.45.2 (97) · Loud sensor offline alarms
 
 - The alert API flags named sensor outages for viewers that request includeSensorOutageAlarms. Older viewers and generic communication notices retain the equipment channel. The opted-in viewer stores a named outage in the existing persistent alarm store and uses the chosen alarm sound and Stop action. The climate widget continues to use temperature and humidity incidents for its alarm state.

@@ -116,12 +116,22 @@ internal fun CloudOnboardingGate(
     alarmOverlay: @Composable (showReadings: Boolean) -> Unit = {},
     onEnrolled: (CloudDeviceRole) -> Unit,
     onSetup: (QuickStartData) -> Unit,
+    onReturnToAccount: () -> Unit = {},
     content: @Composable () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val secure = remember { SecureSettingsStore(context) }
     var enrollment by remember { mutableStateOf(secure.cloudEnrollment()) }
     var sessionValidated by remember { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(secure) {
+        val stop = secure.watchEnrollment {
+            if (secure.cloudEnrollment() == null) {
+                sessionValidated = false
+                enrollment = null
+            }
+        }
+        onDispose { stop() }
+    }
     val showMonitoring = configurationError == null &&
         (configuration == null || (enrollment != null && sessionValidated))
 
@@ -150,14 +160,16 @@ internal fun CloudOnboardingGate(
             existingEnrollment = enrollment,
             onAuthenticated = { sessionValidated = true },
             onComplete = { it, needsGuide ->
-                if (needsGuide) {
+                val returning = secure.returningViewer(it)
+                if (needsGuide && returning == null) {
                     pending = it.deviceId
                     guidePrefs.edit().putString("pending", it.deviceId).apply()
                 }
-                secure.saveCloudEnrollment(it)
-                enrollment = it
+                val active = returning ?: it
+                secure.acceptCloudEnrollment(active)
+                enrollment = active
                 sessionValidated = true
-                onEnrolled(it.role)
+                if (returning == null) onEnrolled(it.role) else onReturnToAccount()
             }
         )
     }
@@ -210,6 +222,15 @@ private fun CloudOnboarding(
         }
     }
 
+    suspend fun registerViewer(manager: CognitoAuthManager, api: AuthenticatedCloudGateway): CloudEnrollment {
+        val account = api.bootstrap()
+        val viewerId = secure.viewerDeviceId(account.tenantId)
+        val viewerApi = manager.gateway(viewerId)
+        val registered = viewerApi.registerClientDevice()
+        val greenhouse = resolveClientGreenhouse(null, registered.greenhouseId, viewerApi::devices)
+        return CloudEnrollment(viewerId, greenhouse, CloudDeviceRole.ViewerClient, tenantId = registered.tenantId)
+    }
+
     var restoreAttempt by remember(existingEnrollment) { mutableIntStateOf(0) }
     suspend fun retryRestore(error: Throwable) {
         if (error is kotlinx.coroutines.CancellationException) throw error
@@ -244,22 +265,24 @@ private fun CloudOnboarding(
         } else if (auth != null && gateway != null) {
             busy = true
             runCatching {
-                if (auth.isSignedIn()) {
-                    if (existingEnrollment == null) gateway.bootstrap()
-                    val registered = if (existingEnrollment != null) gateway.currentDevice() else gateway.registerClientDevice()
-                    val greenhouse = if(existingEnrollment?.localSensors==true) existingEnrollment.greenhouseId else
-                        resolveClientGreenhouse(existingEnrollment?.greenhouseId, registered.greenhouseId, gateway::devices)
-                    if (existingEnrollment?.role == CloudDeviceRole.ViewerClient && existingEnrollment.tenantId.isNotBlank() &&
+                if (!secure.requiresSignIn() && auth.isSignedIn()) {
+                    if (existingEnrollment == null) {
+                        onComplete(registerViewer(auth, gateway), true)
+                        return@runCatching
+                    }
+                    val registered = gateway.currentDevice()
+                    val greenhouse = if(existingEnrollment.localSensors) existingEnrollment.greenhouseId else
+                        resolveClientGreenhouse(existingEnrollment.greenhouseId, registered.greenhouseId, gateway::devices)
+                    if (existingEnrollment.role == CloudDeviceRole.ViewerClient && existingEnrollment.tenantId.isNotBlank() &&
                         existingEnrollment.tenantId != registered.tenantId) {
                         val nextHouse = resolveClientGreenhouse(null,registered.greenhouseId,gateway::devices)
                         onComplete(CloudEnrollment(deviceId,nextHouse,CloudDeviceRole.ViewerClient,tenantId=registered.tenantId),true)
-                    } else if (existingEnrollment != null) {
+                    } else {
                         if (greenhouse.isNotBlank() && greenhouse != existingEnrollment.greenhouseId || existingEnrollment.tenantId != registered.tenantId) {
                             secure.saveCloudEnrollment(existingEnrollment.copy(greenhouseId = greenhouse, tenantId = registered.tenantId))
                         }
                         onAuthenticated()
                     }
-                    else onComplete(CloudEnrollment(deviceId, greenhouse, CloudDeviceRole.ViewerClient, tenantId = registered.tenantId), true)
                 }
             }.onFailure { message = accountErrorMessage(it); retryRestore(it) }
             busy = false
@@ -282,6 +305,15 @@ private fun CloudOnboarding(
                     val completed = CloudEnrollment(deviceId, requireNotNull(device.greenhouseId), CloudDeviceRole.GreenhouseServer, serverSecret, tenantId = device.tenantId)
                     val deviceGateway = gatewayForEnrollment(context, configuration, completed)
                     val backup = deviceGateway.greenhouseBackup(completed.greenhouseId)
+                    val previous = secure.previousLogout()
+                    if (previous != null && (previous.role != completed.role ||
+                            previous.tenantId != completed.tenantId || previous.greenhouseId != completed.greenhouseId)) {
+                        studio.junecity.greenhouse.settings.AppPreferencesStore(context).clear()
+                        studio.junecity.greenhouse.settings.ZoneAssignmentStore(context).clear()
+                        studio.junecity.greenhouse.settings.CurrentSensorStore(context).clear()
+                        studio.junecity.greenhouse.data.HistoryStore(context).use { it.clear() }
+                        secure.clearGoveeApiKey()
+                    }
                     backup?.let {
                         GreenhouseBackupStore(context).restore(it, CameraMode.CameraServer)
                     }
@@ -327,10 +359,7 @@ private fun CloudOnboarding(
                         runAction {
                             val result = manager.signIn(email, password)
                             if (!result.isSignedIn) error("Additional account verification is required")
-                            api.bootstrap()
-                            val registered = api.registerClientDevice()
-                            val greenhouse = resolveClientGreenhouse(null, registered.greenhouseId, api::devices)
-                            onComplete(CloudEnrollment(deviceId, greenhouse, CloudDeviceRole.ViewerClient, tenantId = registered.tenantId), true)
+                            onComplete(registerViewer(manager, api), true)
                         }
                     }
                     SecondaryButton("Create account", Modifier.fillMaxWidth(), busy) {

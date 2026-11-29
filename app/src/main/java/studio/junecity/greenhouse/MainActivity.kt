@@ -179,6 +179,10 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 onSetup = viewModel::applyQuickStart,
+                onReturnToAccount = {
+                    viewModel.reloadAfterRestore()
+                    viewModel.navigate(AppScreen.Dashboard)
+                },
                 onEnrolled = { role ->
                     viewModel.completeCloudEnrollment(role)
                     if (role == CloudDeviceRole.GreenhouseServer && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {

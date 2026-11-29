@@ -82,8 +82,14 @@ class CognitoAuthManager(private val context: Context, private val configuration
         )
     }
 
-    suspend fun signOut() = suspendCancellableCoroutine { continuation ->
-        Amplify.Auth.signOut { if (continuation.isActive) continuation.resume(Unit) }
+    suspend fun signOut() = suspendCancellableCoroutine<Unit> { continuation ->
+        Amplify.Auth.signOut { result ->
+            if (continuation.isActive) {
+                if ((result as? com.amplifyframework.auth.cognito.result.AWSCognitoAuthSignOutResult)?.signedOutLocally == true)
+                    continuation.resume(Unit)
+                else continuation.resumeWithException(IllegalStateException("Local sign-out failed"))
+            }
+        }
     }
 
     suspend fun isSignedIn(): Boolean {

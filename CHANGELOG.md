@@ -2,6 +2,12 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-11-28 — Greenhouse Studio 2.49.11 (117) · Phone logout
+
+- Added **Settings → General → Log out** for standalone, viewer and server phones. The confirmation explains the effect on local alerts or greenhouse monitoring. Completion clears the phone’s active credentials, notifications and enrollment, and shows the account welcome screen.
+- An explicit logout survives reopening. A verified returning viewer can resume the last greenhouse and its local setup. A different customer gets a separate client registration. Pairing a signed-out phone to a different server greenhouse clears the prior greenhouse’s shared sensor settings and readings before applying its backup.
+- Passed 225 JVM tests and five Android instrumentation cases each on Android 10 and 15, including cancellation, server and viewer logout, reopening and account isolation checks. Initial Android 10 runs on a secondary emulator profile failed to display the Compose hierarchy. The tests passed on a clean primary emulator profile. Android lint reported zero errors. Verified the development-configured APK signer, installation over 2.49.10 and the welcome screen on Android 15. A physical handset and a real customer sign-in after logout have not been tested.
+
 ## 2026-11-12 — Delete greenhouse floor plans from General settings (2.10.3)
 - Added a Delete action per greenhouse, named confirmation, cancellation and protection for the last plan. Deleting the displayed plan selects a remaining one. Affected sensors can be reassigned in Devices and retain their recorded history. Generated floor-plan names skip names already in use.
 - Made explicit and cached assignments consistent across collection, preferences, local sensor storage and backup restoration. No database migration or backend deployment.

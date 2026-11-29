@@ -2,6 +2,7 @@ package studio.junecity.greenhouse.ui
 
 import studio.junecity.greenhouse.BuildConfig
 import android.Manifest
+import kotlinx.coroutines.launch
 import android.content.pm.PackageManager
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -522,7 +523,53 @@ private enum class SettingsCategory(val icon:DashboardIcon){General(DashboardIco
         item{ActionButton(if(greenhouseManagerExpanded)"Close greenhouses" else "Manage greenhouses",d,t){greenhouseManagerExpanded=!greenhouseManagerExpanded}}
         item{RefreshIntervalSettingsRow(g.refreshMinutes,d,t){minutes->onPrefs{prefs->prefs.copy(greenhouses=prefs.greenhouses.map{if(it.id==g.id)it.copy(refreshMinutes=minutes)else it})}}}
         item{Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(d(10f))){OutdoorWeatherSetting(zip,{zip=it.filter(Char::isDigit).take(5)},d,t,{onSaveZip(zip)},onWeather)}}
+        item {
+            val secure = remember { SecureSettingsStore(context) }
+            val owner = secure.cloudEnrollment()
+            if (owner != null) {
+                LogOutSetting(owner.role) {
+                    val config = requireNotNull(studio.junecity.greenhouse.cloud.CloudRuntime.configurationOrNull())
+                    val auth = studio.junecity.greenhouse.cloud.CognitoAuthManager(context, config)
+                    auth.initialize()
+                    auth.signOut()
+                    secure.logOut(owner)
+                }
+            }
+        }
     }
+}
+
+@Composable internal fun LogOutSetting(role: CloudDeviceRole, logOut: suspend () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var confirm by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    PanelAction("Log out", Modifier.fillMaxWidth()) { failed = false; confirm = true }
+    if (confirm) AlertDialog(
+        onDismissRequest = { if (!working) confirm = false },
+        containerColor = DashboardTokens.PanelRaised,
+        title = { Text("Log out of this phone?", color = Color.White) },
+        text = {
+            val message = if (role == CloudDeviceRole.GreenhouseServer)
+                "This phone will stop monitoring the greenhouse. Pair it again to resume."
+            else "Greenhouse alerts on this phone will stop until you sign in again."
+            Text(if (failed) "Couldn’t log out. Please try again." else message, color = DashboardTokens.White)
+        },
+        dismissButton = { TextButton(enabled = !working, onClick = { confirm = false }) { Text("Cancel") } },
+        confirmButton = {
+            TextButton(enabled = !working, onClick = {
+                working = true
+                scope.launch {
+                    try {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { logOut() }
+                        confirm = false
+                    } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                    catch (_: Exception) { failed = true }
+                    finally { working = false }
+                }
+            }) { Text(if (working) "Logging out…" else "Log out") }
+        }
+    )
 }
 
 @Composable private fun ConnectivitySettings(state:GreenhouseUiState,d:(Float)->androidx.compose.ui.unit.Dp,t:(Float)->androidx.compose.ui.unit.TextUnit,onRefresh:()->Unit,onSave:(String)->Unit){
