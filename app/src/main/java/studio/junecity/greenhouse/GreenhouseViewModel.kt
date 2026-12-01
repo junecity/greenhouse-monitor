@@ -142,6 +142,12 @@ class GreenhouseViewModel internal constructor(app:Application, private val gove
         }
         saveZip(setup.zip)
         HeatingStore(getApplication(), active, house.id).save(HeatingSettings(setup.unit))
+        if (setup.shellySensors.isNotEmpty()) {
+            setup.shellySensors.filter { it.id.startsWith("shelly:") }.forEach { sensor ->
+                currentSensors.enroll(sensor.copy(greenhouseId = house.id))
+            }
+            reloadLocalSensors()
+        }
         if (setup.key.isNotBlank()) saveApiKey(setup.key)
     }
 

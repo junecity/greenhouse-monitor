@@ -2,6 +2,12 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-11-30 — Compact Quick Start and Shelly scan feedback
+
+- Added a single optional **Add sensors** control in Sensors and energy. Choose **Scan for Shelly** or **Connect Govee**. The existing Shelly scanner now shows in-progress feedback and how to wake the sensor for discovery. Quick Start saves selected sensors with the active greenhouse only on Finish; Skip leaves staged choices unsaved.
+- Fixed uneven fuel controls and crowded Finish/Skip actions. The main page fits 320 dp and 360 dp emulator widths without scrolling; shorter windows and larger accessibility text can still reach every control. Existing Settings discovery and manual setup remain available.
+- Testing: the isolated change passed 222 JVM tests, lint, Android build and four targeted Android 15 emulator runs. Included the missing Bluetooth icon the nearby plug picker already referenced. Bluetooth discovery used simulated advertisements. No physical-radio test, Android release publication or backend change.
+
 ## 2026-11-30 — Customer signup matches Android 2.50.0
 
 - Fixed the live customer identity policy on `greenhouse-monitor-dev` to require at least 10 characters, with no required uppercase letters, lowercase letters, numbers or symbols. The same users, email verification, MFA, account recovery, protections and application release remain in place. The administrator policy was not changed.

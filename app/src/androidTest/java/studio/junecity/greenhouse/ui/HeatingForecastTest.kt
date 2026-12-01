@@ -3,8 +3,10 @@ package studio.junecity.greenhouse.ui
 import androidx.activity.compose.setContent
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -150,13 +152,91 @@ class HeatingForecastTest {
         node("Length (ft)").performTextInput("16")
         node("Width (ft)").performTextInput("8")
         node("Continue").performScrollTo().performClick()
-        node("Natural gas").performScrollTo().performClick()
-        node("Finish setup").performScrollTo().performClick()
+        compose.waitUntil(3500) { compose.onAllNodes(hasScrollAction()).fetchSemanticsNodes().isEmpty() }
+        node("Govee API key").assertDoesNotExist()
+        node("Finish setup").assertIsDisplayed()
+        node("Skip for now").assertIsDisplayed()
+        val fuelBounds = listOf("Electric", "Natural gas", "Propane", "Wood")
+            .map { node(it).getUnclippedBoundsInRoot() }
+        val reference = fuelBounds.first()
+        assertTrue(fuelBounds.all {
+            kotlin.math.abs(((it.right - it.left) - (reference.right - reference.left)).value) < 1f &&
+                kotlin.math.abs(((it.bottom - it.top) - (reference.bottom - reference.top)).value) < 1f
+        })
+        assertTrue(fuelBounds[1].left - fuelBounds[0].right >= 7.dp)
+        assertTrue(fuelBounds[2].top - fuelBounds[0].bottom >= 7.dp)
+        val actionGap = node("Skip for now").getUnclippedBoundsInRoot().top -
+            node("Finish setup").getUnclippedBoundsInRoot().bottom
+        assertTrue("Finish and Skip gap = $actionGap", actionGap >= 9.dp)
+        node("Natural gas").performClick()
+        captureQuickStart("qa-quick-start")
+        node("Finish setup").performClick()
         compose.runOnIdle {
             assertEquals("06382", result!!.zip)
             assertEquals(EnergyUnit.Therm, result!!.unit)
             assertEquals(16.0, result!!.length, .0001)
+            assertEquals("", result!!.key)
+            assertTrue(result!!.shellySensors.isEmpty())
         }
+    }
+
+    @Test fun quickStartStagesShellyWithoutRequiringGovee() {
+        assumeTrue(android.os.Build.MODEL.contains("sdk", ignoreCase = true))
+        val context = instrumentation.targetContext
+        for (permission in studio.junecity.greenhouse.sensors.SensorBluetooth.permissions)
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
+        val id = "shelly:F0:00:00:00:00:03"
+        var result: studio.junecity.greenhouse.cloud.QuickStartData? = null
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            activity.setContent {
+                studio.junecity.greenhouse.cloud.QuickStartScreen(
+                    studio.junecity.greenhouse.settings.CloudEnrollment("fixture", "", studio.junecity.greenhouse.cloud.CloudDeviceRole.ViewerClient),
+                    {}, { result = it }) {
+                    kotlinx.coroutines.flow.flow {
+                        emit(studio.junecity.greenhouse.sensors.ShellyAdvertisement(id,
+                            studio.junecity.greenhouse.sensors.ShellyModel.HT,
+                            studio.junecity.greenhouse.sensors.ShellyBeacon(65.0, 70.0, null, null, false),
+                            System.currentTimeMillis()))
+                        kotlinx.coroutines.awaitCancellation()
+                    }
+                }
+            }
+        }
+        fun node(text: String) = compose.onNodeWithText(text)
+        node("Use this phone only").performClick()
+        node("Greenhouse ZIP code").performTextInput("06382")
+        node("Length (ft)").performTextInput("16")
+        node("Width (ft)").performTextInput("8")
+        node("Continue").performScrollTo().performClick()
+        node("Add sensors").performClick()
+        node("Connect Govee").performClick()
+        node("Govee API key").assertIsDisplayed()
+        node("Save key").assertIsNotEnabled()
+        node("Back").performClick()
+        node("Scan for Shelly").performClick()
+        node("Scanning…").assertIsDisplayed()
+        compose.onNodeWithText("press the button on your Shelly sensor once", substring = true).assertIsDisplayed()
+        captureQuickStart("qa-shelly-scanning")
+        node("Add sensor").performClick()
+        node("Added").assertIsDisplayed()
+        compose.onAllNodesWithText("Done").onLast().performClick()
+        node("Done").performClick()
+        node("1 Shelly selected").assertIsDisplayed()
+        node("Finish setup").performClick()
+        compose.runOnIdle {
+            assertEquals("", result!!.key)
+            assertEquals(id, result!!.shellySensors.single().id)
+        }
+    }
+
+    private fun captureQuickStart(name: String) {
+        val image = instrumentation.uiAutomation.takeScreenshot() ?: return
+        try {
+            java.io.File(instrumentation.targetContext.cacheDir, "$name.png").outputStream().use {
+                image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            }
+        } finally { image.recycle() }
     }
 
     @Test fun heatingForecastDisplaysAndRestoresPricedHouse() {

@@ -461,42 +461,50 @@ internal fun CloudSetupShell(
     subtitle: String = "",
     message: String? = null,
     busy: Boolean = false,
+    compact: Boolean = false,
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().background(DashboardTokens.BackgroundDeep)) {
         val portrait = maxHeight > maxWidth
         if (portrait) {
+            val allowScroll = !compact || maxHeight < 590.dp ||
+                androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 28.dp),
+                Modifier.fillMaxSize()
+                    .then(if (allowScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                    .padding(horizontal = if (compact) 18.dp else 22.dp, vertical = if (compact) 14.dp else 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                OnboardingHeader(title, subtitle, Modifier.fillMaxWidth().widthIn(max = 560.dp).padding(horizontal = 6.dp), 34)
-                Spacer(Modifier.height(24.dp))
-                OnboardingCard(Modifier.fillMaxWidth().widthIn(max = 560.dp), busy, message, content)
+                OnboardingHeader(title, subtitle, Modifier.fillMaxWidth().widthIn(max = if (compact) 480.dp else 560.dp).padding(horizontal = 6.dp),
+                    if (compact) 27 else 34, compact)
+                Spacer(Modifier.height(if (compact) 14.dp else 24.dp))
+                OnboardingCard(Modifier.fillMaxWidth().widthIn(max = if (compact) 480.dp else 560.dp), busy, message, compact, content)
             }
         } else {
             val outer = if (maxWidth < 900.dp) 24.dp else 48.dp
             Row(Modifier.fillMaxSize().padding(outer), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                 OnboardingHeader(title, subtitle, Modifier.weight(.42f).fillMaxHeight().padding(22.dp), 36)
-                OnboardingCard(Modifier.weight(.58f).fillMaxHeight(), busy, message, content)
+                OnboardingCard(Modifier.weight(.58f).fillMaxHeight(), busy, message, compact, content)
             }
         }
     }
 }
 
 @Composable
-private fun OnboardingHeader(title: String, subtitle: String, modifier: Modifier, titleSize: Int) {
+private fun OnboardingHeader(title: String, subtitle: String, modifier: Modifier, titleSize: Int, compact: Boolean = false) {
     Column(modifier, verticalArrangement = Arrangement.Center) {
         Text(androidx.compose.ui.res.stringResource(studio.junecity.greenhouse.R.string.app_name), color = DashboardTokens.Amber, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(if (compact) 8.dp else 14.dp))
         Text(title, color = Color.White, fontSize = titleSize.sp, lineHeight = (titleSize + 4).sp, fontWeight = FontWeight.Black)
         if (subtitle.isNotBlank()) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(if (compact) 8.dp else 14.dp))
             Text(subtitle, color = DashboardTokens.Muted, fontSize = 17.sp, lineHeight = 23.sp)
         }
-        Spacer(Modifier.height(18.dp))
-        Text("Private • Encrypted • Easy pairing", color = DashboardTokens.Green, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        if (!compact) {
+            Spacer(Modifier.height(18.dp))
+            Text("Private • Encrypted • Easy pairing", color = DashboardTokens.Green, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
@@ -505,12 +513,13 @@ private fun OnboardingCard(
     modifier: Modifier,
     busy: Boolean,
     message: String?,
+    compact: Boolean,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
         modifier.clip(RoundedCornerShape(28.dp))
             .background(DashboardTokens.Panel).border(1.dp, DashboardTokens.PanelEdge, RoundedCornerShape(28.dp))
-            .padding(24.dp),
+            .padding(if (compact) 16.dp else 24.dp),
         verticalArrangement = Arrangement.Center
     ) {
         if (busy) CircularProgressIndicator(color = DashboardTokens.Amber, modifier = Modifier.size(34.dp))

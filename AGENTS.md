@@ -1,5 +1,10 @@
 # Greenhouse Monitor — Codex project memory (AGENTS.md)
 
+## 2026-11-30 · Android Quick Start sensor choices
+
+- Sensors and energy uses a compact portrait layout, four equal fuel controls and separate Finish/Skip buttons. A discrete Add sensors chooser keeps Govee entry optional and opens the existing Shelly Bluetooth workflow with live scan progress and a one-press discovery tip. Shelly choices are staged until Finish and saved to the active greenhouse; Settings still saves directly. Very short windows and large accessibility text can scroll to keep controls reachable.
+- The isolated change passed the Android build, lint, 222 JVM tests and four Android 15 emulator executions at 320 dp and 360 dp. Verified no main-page scroll at those sizes, button geometry, both sensor entry points, simulated discovery and Settings manual entry. Included the missing Bluetooth vector already referenced by the plug picker so the isolated branch builds. Physical Shelly and release publication were not performed.
+
 ## 2026-11-30 · Live customer signup password policy
 
 - The existing greenhouse-monitor-dev customer pool now requires at least 10 characters without character-class requirements. Only its five password-policy properties changed, using the stack's restricted CloudFormation service role and a reviewed, no-replacement change set. Email verification, MFA, recovery, threat protection and deletion protection were read back unchanged. The separate admin pool was not modified.

@@ -13,6 +13,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -32,8 +35,41 @@ import studio.junecity.greenhouse.settings.*
     discover: (android.content.Context) -> kotlinx.coroutines.flow.Flow<ShellyAdvertisement> = { ShellyBluetooth.advertisements(it, true) }
 ) {
     val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val secure = remember { SecureSettingsStore(context) }
+    val owner = secure.cloudEnrollment()
+    val store = remember(owner) { CurrentSensorStore(context, if (owner.isStandaloneClient()) "_standalone" else "") }
+    ShellySensorPicker(
+        title = "Add to $houseName",
+        existingIds = { store.load().mapTo(mutableSetOf()) { it.id } },
+        onAdd = { sensor ->
+            val current = secure.cloudEnrollment()
+            val sameEnrollment = current?.copy(localSensors = owner?.localSensors ?: false) == owner
+            if (!sameEnrollment || current?.role == CloudDeviceRole.ViewerClient && !current.isStandaloneClient()) false
+            else {
+                if (current.isStandaloneClient() && current?.localSensors == false)
+                    secure.saveCloudEnrollment(current.copy(localSensors = true))
+                store.enroll(sensor.copy(greenhouseId = house))
+                onChanged()
+                true
+            }
+        },
+        trigger = { onScan ->
+            OutlinedButton(onClick = onScan) { Text("Add Shelly Bluetooth sensors", color = DashboardTokens.Amber) }
+        },
+        discover = discover
+    )
+}
+
+@Composable
+internal fun ShellySensorPicker(
+    title: String,
+    existingIds: () -> Set<String>,
+    onAdd: (GoveeSensor) -> Boolean,
+    trigger: @Composable (() -> Unit) -> Unit,
+    discover: (android.content.Context) -> kotlinx.coroutines.flow.Flow<ShellyAdvertisement>
+) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     var open by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf("") }
@@ -41,36 +77,34 @@ import studio.junecity.greenhouse.settings.*
         if (SensorBluetooth.allowed(context)) { attempt++; open = true }
         else status = "Allow Bluetooth scanning in Android permissions to add a Shelly."
     }
-    OutlinedButton(onClick = {
+    trigger {
         if (SensorBluetooth.allowed(context)) { attempt++; open = true }
         else permission.launch(SensorBluetooth.permissions)
-    }) { Text("Add Shelly Bluetooth sensors", color = DashboardTokens.Amber) }
+    }
     if (!open && status.isNotEmpty()) Text(status, color = DashboardTokens.Muted)
     if (!open) return
 
-    val owner = secure.cloudEnrollment()
-    val store = remember(owner) { CurrentSensorStore(context, if (owner.isStandaloneClient()) "_standalone" else "") }
     val found = remember { mutableStateMapOf<String, ShellyAdvertisement>() }
-    val added = remember(owner) { mutableStateListOf<String>().apply { addAll(store.load().map { it.id }) } }
+    val added = remember { mutableStateListOf<String>().apply { addAll(existingIds()) } }
+    var scanning by remember { mutableStateOf(true) }
     var manual by remember { mutableStateOf(false) }
     var address by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf(ShellyModel.Display) }
     var confirmation by remember { mutableStateOf("") }
     fun enroll(id: String, model: ShellyModel, ad: ShellyAdvertisement?): Boolean {
-        val current = secure.cloudEnrollment()
-        if (current != owner || current?.role == CloudDeviceRole.ViewerClient && !current.isStandaloneClient()) return false
-        if (current.isStandaloneClient() && current?.localSensors == false)
-            secure.saveCloudEnrollment(current.copy(localSensors = true))
         val name = "${model.title} · ${id.takeLast(5)}"
-        val sensor = GoveeSensor(id, model.sku, name, greenhouseId = house)
-        store.enroll(ad?.update(sensor) ?: sensor)
+        val sensor = GoveeSensor(id, model.sku, name)
+        if (!onAdd(ad?.update(sensor) ?: sensor)) {
+            confirmation = "The active greenhouse changed. Close this scanner and try again."
+            return false
+        }
         if (id !in added) added.add(id)
-        onChanged()
         return true
     }
     LaunchedEffect(attempt, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            status = "Tap Add sensor beside your Shelly. It may take a minute to appear."
+            scanning = true
+            status = ""
             try {
                 withTimeoutOrNull(90_000) {
                     discover(context).collect { ad ->
@@ -81,14 +115,15 @@ import studio.junecity.greenhouse.settings.*
                 status = if (found.isEmpty()) "No sensors found. Move closer and scan again, or enter the Bluetooth address." else "Scan complete."
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { status = e.message ?: "Scan failed. Try again." }
+            finally { scanning = false }
         }
     }
     val id = shellyAddressId(address)
     val detected = found[id]
     Dialog(onDismissRequest = { open = false; status = "" }) {
-        Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp), color = DashboardTokens.PanelRaised) {
+        Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp), color = DashboardTokens.PanelRaised.copy(alpha = 1f)) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Add to $houseName", style = MaterialTheme.typography.titleLarge, color = Color.White)
+                Text(title, style = MaterialTheme.typography.titleLarge, color = Color.White)
                 if (manual) {
                     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -116,20 +151,33 @@ import studio.junecity.greenhouse.settings.*
                         TextButton(onClick = { manual = false }) { Text("Back to nearby sensors", color = DashboardTokens.Amber) }
                     }
                 } else {
-                    Text(confirmation.ifEmpty { status }, color = DashboardTokens.Muted)
+                    if (scanning) Row(Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(18.dp), color = DashboardTokens.Amber, strokeWidth = 2.dp)
+                        Text("Scanning…", color = DashboardTokens.White)
+                    }
+                    Text("If it doesn’t appear, press the button on your Shelly sensor once while scanning.",
+                        color = DashboardTokens.Muted, style = MaterialTheme.typography.bodySmall)
+                    if (confirmation.isNotEmpty() || status.isNotEmpty())
+                        Text(confirmation.ifEmpty { status }, color = DashboardTokens.Muted)
                     LazyColumn(Modifier.weight(1f, fill = false)) {
                         items(found.values.sortedBy { it.id }, key = { it.id }) { ad ->
                             val model = requireNotNull(ad.model)
-                            Text("${model.title} · ${ad.id.takeLast(5)}", color = Color.White)
-                            if (ad.beacon.encrypted) Text("Encrypted broadcast", color = DashboardTokens.Muted)
-                            else TextButton(enabled = ad.id !in added, onClick = { enroll(ad.id, model, ad) }) {
-                                Text(if (ad.id in added) "Added" else "Add sensor", color = DashboardTokens.Amber)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text("${model.title} · ${ad.id.takeLast(5)}", Modifier.weight(1f), color = Color.White,
+                                    style = MaterialTheme.typography.bodyMedium)
+                                if (ad.beacon.encrypted) Text("Encrypted broadcast", color = DashboardTokens.Muted,
+                                    style = MaterialTheme.typography.bodySmall)
+                                else TextButton(enabled = ad.id !in added, onClick = { enroll(ad.id, model, ad) }) {
+                                    Text(if (ad.id in added) "Added" else "Add sensor", color = DashboardTokens.Amber)
+                                }
                             }
                         }
                     }
                     TextButton(onClick = { confirmation = ""; manual = true }) { Text("Enter address", color = DashboardTokens.Amber) }
                 }
-                Row {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (manual) Button(colors = ButtonDefaults.buttonColors(containerColor = DashboardTokens.Amber, contentColor = Color.Black),
                         enabled = id != null && id !in added && detected?.beacon?.encrypted != true,
                         onClick = {
@@ -139,7 +187,7 @@ import studio.junecity.greenhouse.settings.*
                                 address = ""
                             }
                         }) { Text("Save sensor") }
-                    if (!manual) TextButton(onClick = { confirmation = ""; attempt++ }) { Text("Scan again", color = DashboardTokens.Amber) }
+                    if (!manual) TextButton(onClick = { confirmation = ""; found.clear(); attempt++ }) { Text("Scan again", color = DashboardTokens.Amber) }
                     TextButton(onClick = { open = false; status = "" }) { Text("Done", color = Color.White) }
                 }
             }
