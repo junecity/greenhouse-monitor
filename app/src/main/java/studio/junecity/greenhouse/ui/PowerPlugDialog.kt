@@ -78,7 +78,7 @@ import java.util.Locale
             }
         }
         Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false)) {
-            MaterialTheme(colorScheme = energyColors) {
+            MaterialTheme(colorScheme = greenhouseColors) {
                 Surface(Modifier.padding(horizontal = 12.dp, vertical = 16.dp).widthIn(max = 560.dp).fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, DashboardTokens.PanelEdge),
                     color=DashboardTokens.Panel,contentColor=DashboardTokens.White) {

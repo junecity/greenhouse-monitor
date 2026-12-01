@@ -13,7 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import studio.junecity.greenhouse.ui.greenhouseColors
 import androidx.compose.ui.unit.dp
 import studio.junecity.greenhouse.model.sensorHouse
 import studio.junecity.greenhouse.settings.*
@@ -32,7 +32,7 @@ class WidgetSettingsActivity : ComponentActivity() {
         val prefs = if (ready) AppPreferencesStore(this, suffix).loadForMonitoring(owner) else null
         val rows = if (ready) CurrentSensorStore(this, suffix).load() else emptyList()
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFFFB347))) {
+            MaterialTheme(colorScheme = greenhouseColors) {
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {

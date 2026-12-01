@@ -1,5 +1,9 @@
 # Greenhouse Monitor — Codex project memory (AGENTS.md)
 
+## 2026-12-01 · Android action styling (local)
+
+- Apply greenhouseColors to Compose entry points. Cloud recovery keeps save, restore and collector eligibility checks while displaying a filled amber primary action. Emulator regression checks sample the actual rendered button colors.
+
 ## 2026-11-30 · Live admin recovery status and final 2.50.2 APK
 
 - The live Customers portal and Admin API distinguish Cloud recovery from Server snapshot and project only saved time. Preserved standalone, shared server, and existing fleet features. Verified the exact processed change set, scoped record fixture, 19 configured portal tests, lint/build, deployed Lambda digest, CloudFront HTML and anonymous API denial.

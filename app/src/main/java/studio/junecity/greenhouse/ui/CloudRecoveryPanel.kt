@@ -21,18 +21,24 @@ import java.util.Date
 internal fun CloudRecoveryPanel(owner: CloudEnrollment, allowSaves: Boolean = true, onRestored: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val recovery = remember(context, owner) { CloudRecovery(context, owner) }
+    CloudRecoveryPanel(recovery, allowSaves, onRestored)
+}
+
+@Composable
+internal fun CloudRecoveryPanel(recovery: CloudRecovery, allowSaves: Boolean, onRestored: () -> Unit) {
     val scope = rememberCoroutineScope()
     var targets by remember(recovery) { mutableStateOf(recovery.cachedTargets()) }
     var selected by remember(recovery) { mutableStateOf(targets.firstOrNull()) }
     var status by remember(recovery) { mutableStateOf<RecoveryStatus?>(null) }
-    var busy by remember(recovery) { mutableStateOf(false) }
+    var progress by remember(recovery) { mutableStateOf<String?>(null) }
+    val busy = progress != null
     var message by remember(recovery) { mutableStateOf("") }
     var action by remember(recovery) { mutableStateOf("") }
     var restoredRevision by remember(recovery, selected) { mutableLongStateOf(selected?.id?.let(recovery::restoredRevision) ?: 0L) }
     var menu by remember(recovery) { mutableStateOf(false) }
 
-    suspend fun runCloud(task: suspend () -> Unit) {
-        busy = true
+    suspend fun runCloud(label: String, task: suspend () -> Unit) {
+        progress = label
         message = ""
         try { task() }
         catch (cancel: CancellationException) { throw cancel }
@@ -51,7 +57,7 @@ internal fun CloudRecoveryPanel(owner: CloudEnrollment, allowSaves: Boolean = tr
             message = error.message?.takeIf { it.startsWith("Restore") || it.startsWith("A saved sensor") ||
                 it.startsWith("This greenhouse") } ?: "Cloud backup couldn't finish. Check your setup and try again."
         }
-        finally { busy = false }
+        finally { progress = null }
     }
 
     suspend fun reload() {
@@ -61,7 +67,7 @@ internal fun CloudRecoveryPanel(owner: CloudEnrollment, allowSaves: Boolean = tr
         if (selected == null) message = "No eligible greenhouse yet. Finish setup or pair your greenhouse server."
     }
 
-    LaunchedEffect(recovery) { runCloud { reload() } }
+    LaunchedEffect(recovery) { runCloud("Checking cloud backup…") { reload() } }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Cloud backup", color = Color.White, fontWeight = FontWeight.Bold)
         Text("Save greenhouse setup and up to seven days of readings. Photos and passwords aren't included.",
@@ -73,7 +79,7 @@ internal fun CloudRecoveryPanel(owner: CloudEnrollment, allowSaves: Boolean = tr
                     menu = false
                     selected = target
                     status = null
-                    scope.launch { runCloud { status = recovery.status(target.id) } }
+                    scope.launch { runCloud("Checking cloud backup…") { status = recovery.status(target.id) } }
                 }) }
             }
         }
@@ -93,18 +99,21 @@ internal fun CloudRecoveryPanel(owner: CloudEnrollment, allowSaves: Boolean = tr
                 Text("Automatic backup is on", color = DashboardTokens.Muted)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (allowSaves && status != null && (status?.revision == 0L || status?.thisCollector == true))
-                    OutlinedButton(onClick = { action = "save" }, enabled = !busy) {
+                    Button(onClick = { action = "save" }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                         Text(if (recovery.autoEnabled(id)) "Back up now" else "Turn on cloud backup")
                     }
                 if ((status?.revision ?: 0L) > 0)
-                    TextButton(onClick = { action = "restore" }, enabled = !busy) { Text("Restore from cloud") }
+                    OutlinedButton(onClick = { action = "restore" }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Restore from cloud") }
                 if (allowSaves && status?.thisCollector == false && restoredRevision > 0L && restoredRevision == status?.revision)
-                    TextButton(onClick = { action = "replace" }, enabled = !busy) { Text("Back up from this phone") }
+                    Button(onClick = { action = "replace" }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Back up from this phone") }
             }
         }
         if (!busy && (selected == null || status == null || message.isNotEmpty()))
-            TextButton(onClick = { scope.launch { runCloud { reload() } } }) { Text("Check again") }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            OutlinedButton(onClick = { scope.launch { runCloud("Checking cloud backup…") { reload() } } }, modifier = Modifier.fillMaxWidth()) { Text("Check again") }
+        progress?.let { label ->
+            Text(label, color = DashboardTokens.Muted)
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
         if (message.isNotBlank()) Text(message, color = Color.White)
     }
 
@@ -126,7 +135,8 @@ internal fun CloudRecoveryPanel(owner: CloudEnrollment, allowSaves: Boolean = tr
         confirmButton = { TextButton(onClick = {
             val command = action
             action = ""
-            scope.launch { runCloud {
+            val progressLabel = if (command == "restore") "Restoring cloud backup…" else "Saving cloud backup…"
+            scope.launch { runCloud(progressLabel) {
                 when (command) {
                     "restore" -> {
                         val count = recovery.restore(id, expected.revision)

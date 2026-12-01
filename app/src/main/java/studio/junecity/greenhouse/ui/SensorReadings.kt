@@ -15,13 +15,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val sensorAccents = listOf(0xFFFFBF20, 0xFF19EF8A, 0xFF10BFF3, 0xFFAE55ED,
-    0xFFFF7994, 0xFFB8EA51, 0xFF82A0FF, 0xFFFF9962, 0xFF53E4C4, 0xFFE98DF3).map { Color(it) }
+private val sensorAccents = listOf(0xFFFFBF20, 0xFF19EF8A, 0xFF10BFF3, 0xFFECE0C2,
+    0xFFFF7994, 0xFFB8EA51, 0xFF82A0FF, 0xFFFF9962, 0xFF53E4C4, 0xFFB3D6CE).map { Color(it) }
 
 internal fun sensorSlotColor(slot: Int): Color {
     sensorAccents.getOrNull(slot)?.let { return it }
     val index = slot - sensorAccents.size
-    val hue = ((index.toLong() * 137 + 17) % 360).toFloat()
+    // Expand the sensor palette through reds, greens and blues, skipping violet and magenta.
+    val cycle = ((index.toLong() * 137 + 17) % 360) / 360f
+    val hue = (335f + cycle * 257f) % 360f
     val saturation = .55f + ((index / 360) % 4) * .10f
     val value = .97f - ((index / 1440) % 3) * .09f
     return Color.hsv(hue, saturation, value)

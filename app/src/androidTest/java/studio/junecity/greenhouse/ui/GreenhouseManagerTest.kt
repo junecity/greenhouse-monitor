@@ -36,7 +36,7 @@ class GreenhouseManagerTest {
         val previous = secure.cloudEnrollment()
         val owner = CloudEnrollment("device-" + UUID.randomUUID(), "", CloudDeviceRole.ViewerClient,
             localSensors = true, tenantId = "test-" + UUID.randomUUID())
-        secure.saveCloudEnrollment(owner)
+        secure.acceptCloudEnrollment(owner)
         GreenhousePlanCache.resetLocalCollectorOwner(compose.activity,owner)
         try { block(owner) }
         finally {
@@ -478,7 +478,7 @@ class GreenhouseManagerTest {
                 .body(data.toString().toResponseBody()).build()
         }.build()
         val api=AuthenticatedCloudGateway(CloudApiConfig("https://fixture.invalid",owner.deviceId),{"test"},client=client)
-        compose.activityRule.scenario.onActivity { it.setContent {
+        compose.activityRule.scenario.onActivity { it.setGreenhouseContent {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 GreenhouseManager(ui.value,emptyList(),true,{ update -> ui.value=update(ui.value) },{},{},owner,api)
             }
@@ -486,7 +486,9 @@ class GreenhouseManagerTest {
         waitFor("Use on this phone")
         compose.runOnIdle { assertFalse("Second phone must choose a house: ${ui.value.activeGreenhouse}",ui.value.activeGreenhouse.isMonitoring()) }
         compose.onNodeWithText("Use on this phone").performScrollTo().performClick()
-        compose.onNodeWithText("Use this greenhouse").performClick()
+        val confirm = compose.onNodeWithText("Use this greenhouse")
+        assertTrue(amberFraction(confirm) > 0.001)
+        confirm.performClick()
         compose.waitUntil(12_000) { ui.value.activeGreenhouse.billingHouseId=="existing" }
         compose.runOnIdle {
             assertTrue(ui.value.activeGreenhouse.isMonitoring())

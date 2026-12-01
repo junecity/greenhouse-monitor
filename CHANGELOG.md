@@ -2,6 +2,12 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-12-01 — Unreleased Android action colors and cloud backup controls
+
+- Use the shared amber theme for app actions, dialog buttons and widget setup. Sensor labels and the twilight legend use colors outside the purple range.
+- Cloud backup presents a filled, full-width primary action for both first-time opt-in and manual saves. The screen identifies checks, saves and restores in progress.
+- Passed 235 JVM tests and four emulator UI tests, including rendered-color checks on backup, logout and greenhouse selection. Prepared locally on the 2.50.2 Android source.
+
 ## 2026-11-30 — Live customer recovery status and final Android 2.50.2
 
 - Customers → Cloud backups now labels actual recovery separately from the existing server snapshot. No backup contents are returned to admins.

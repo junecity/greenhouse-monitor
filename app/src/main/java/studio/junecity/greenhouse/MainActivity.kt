@@ -6,7 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
+import studio.junecity.greenhouse.ui.setGreenhouseContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.*
@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
         }
         val device = AndroidDeviceStatusProvider(this)
 
-        setContent {
+        setGreenhouseContent {
             val observed by viewModel.state.collectAsStateWithLifecycle()
             var now by remember { mutableStateOf(LocalDateTime.now()) }
             val state = remember(observed, now) { observed.withMonitoringAccess(System.currentTimeMillis()) }

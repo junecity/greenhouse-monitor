@@ -1,6 +1,5 @@
 package studio.junecity.greenhouse.ui
 
-import androidx.activity.compose.setContent
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -39,7 +38,7 @@ class PhoneLogoutTest {
             localSensors = role == CloudDeviceRole.ViewerClient, tenantId = "logout-test-tenant")
         val config = CognitoConfiguration("us-east-1", "us-east-1_FixturePool", "fixtureclientid0123456789", "https://fixture.invalid")
         compose.activityRule.scenario.onActivity { activity ->
-            activity.setContent {
+            activity.setGreenhouseContent {
                 LogOutSetting(role) {
                     CognitoAuthManager(activity, config).also { it.initialize() }.signOut()
                     store.logOut(owner)
@@ -49,15 +48,18 @@ class PhoneLogoutTest {
         compose.onNodeWithText("Log out").assertIsDisplayed()
         store.acceptCloudEnrollment(owner)
         compose.onNodeWithText("Log out").performClick()
+        assertTrue(amberFraction(compose.onNodeWithText("Cancel")) > 0.001)
         compose.onNodeWithText("Cancel").performClick()
         assertEquals(owner, store.cloudEnrollment())
         compose.onNodeWithText("Log out").performClick()
         compose.onNodeWithText("Log out of this phone?").assertIsDisplayed()
-        compose.onNode(hasText("Log out") and hasAnyAncestor(isDialog())).performClick()
+        val confirm = compose.onNode(hasText("Log out") and hasAnyAncestor(isDialog()))
+        assertTrue(amberFraction(confirm) > 0.001)
+        confirm.performClick()
         compose.waitUntil(8000) { store.cloudEnrollment() == null }
         compose.activityRule.scenario.recreate()
         compose.activityRule.scenario.onActivity { relaunched ->
-            relaunched.setContent {
+            relaunched.setGreenhouseContent {
                 CloudOnboardingGate(config, null, onEnrolled = {}, onSetup = {}) {
                     androidx.compose.material3.Text("Private dashboard")
                 }

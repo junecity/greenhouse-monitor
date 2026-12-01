@@ -43,7 +43,7 @@ import kotlin.math.abs
     fun open(event: LightChange) { selectTime(event.time); details = event }
     val span = (end - start).coerceAtLeast(1)
     val dark = Color(0xFF59627F)
-    val twilight = Color(0xFFC59CD9)
+    val twilight = Color(0xFF99BEC9)
     val bright = DashboardTokens.Amber
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box {
