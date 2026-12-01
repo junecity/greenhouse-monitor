@@ -1,6 +1,6 @@
 # Greenhouse Monitor — Codex project memory (AGENTS.md)
 
-## 2026-12-01 · Android action styling (local)
+## 2026-12-01 · Greenhouse Studio 2.50.3 (124) · Android action styling
 
 - Apply greenhouseColors to Compose entry points. Cloud recovery keeps save, restore and collector eligibility checks while displaying a filled amber primary action. Emulator regression checks sample the actual rendered button colors.
 
