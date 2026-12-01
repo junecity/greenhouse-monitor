@@ -1,5 +1,10 @@
 # Greenhouse Monitor — Codex project memory (AGENTS.md)
 
+## 2026-11-30 · Live recovery service and Android 2.50.2 candidate
+
+- Deployed only the scoped recovery patch to the byte-verified live API baseline, preserving product catalog, complimentary greenhouse and sensor-count features. The previously assigned CloudFormation service role was used. Reviewed rendered template changed only Lambda code and the recovery flag; the API's unchanged integration referenced the unmodified ARN. Verified Lambda digest, anonymous 401, existing catalog 200, existing `expiresAt` TTL and real paired-server status/save/restore with six isolated fixture records removed afterward.
+- Signed 2.50.2/code 123 on top of the public 2.50.1 Android source, without bundling repository-local user changes. APK SHA-256 `242b5575abb0fa4d563e858299d00cc25b91d888c030f873b04cadc9565531be`, 66,735,138 bytes, direct APK, same signer and both ARM ABIs. 234 JVM tests passed; on Android 15, the APK installed in place over 2.50.1 and restored the expected layout, fuel, assignments and recent reading with an intercepted test transport. Restore uses the current account greenhouse name, which may be newer than the saved snapshot. Physical reinstall and a standalone phone's live offline/reconnect are not claimed. Govee API keys stay on-device.
+
 ## 2026-11-30 · Greenhouse recovery client and admin status
 
 - Added opt-in Android backup in Settings and an explicit restore entry in Quick Start. The network-constrained worker saves setup and bounded real observations only for a verified home's current collector. Local copies and the separate monitoring snapshot contract remain intact. Android and admin status use confirmed service timestamps; admins only see projected metadata.

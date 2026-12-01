@@ -40,7 +40,8 @@ internal class RecoverySampler(private val ids: Set<String>, private val now: Lo
     fun readings() = samples.toSortedMap().values.flatMap { bins -> bins.toSortedMap().values.toList().takeLast(672) }
 }
 
-internal class CloudRecovery(private val context: Context, private val owner: CloudEnrollment) {
+internal class CloudRecovery(private val context: Context, private val owner: CloudEnrollment,
+                             private val gatewayOverride: AuthenticatedCloudGateway? = null) {
     private val secure = SecureSettingsStore(context)
     private val state = context.getSharedPreferences("greenhouse_recovery_state", Context.MODE_PRIVATE)
     private val scopeId = MessageDigest.getInstance("SHA-256")
@@ -50,7 +51,9 @@ internal class CloudRecovery(private val context: Context, private val owner: Cl
     private val suffix = if (owner.isStandaloneClient()) "_standalone" else ""
     private val preferences = AppPreferencesStore(context, suffix)
     private val sensors = CurrentSensorStore(context, suffix)
-    private val api by lazy { gatewayForEnrollment(context, requireNotNull(CloudRuntime.configurationOrNull()), owner) }
+    private val api by lazy {
+        gatewayOverride ?: gatewayForEnrollment(context, requireNotNull(CloudRuntime.configurationOrNull()), owner)
+    }
 
     private fun guardedOwner() {
         check(supportsCloudRecovery(owner) && secure.cloudEnrollment() == owner &&
@@ -235,7 +238,8 @@ internal class CloudRecovery(private val context: Context, private val owner: Cl
         }
         val names = restored.associate { it.id to it.name }
         val house = (existing ?: GreenhouseConfig(id = local)).copy(
-            billingHouseId = target.id, name = setup.getString("name"), lengthFeet = setup.getDouble("lengthFeet"),
+            // The account directory is authoritative for the name; a backup may predate a rename.
+            billingHouseId = target.id, name = target.name, lengthFeet = setup.getDouble("lengthFeet"),
             widthFeet = setup.getDouble("widthFeet"), heightFeet = setup.optDouble("heightFeet").takeIf { it.isFinite() },
             shape = GreenhouseShape.valueOf(setup.optString("shape", "Rectangle")),
             attachedLengthFeet = setup.optDouble("attachedLengthFeet", 16.0),

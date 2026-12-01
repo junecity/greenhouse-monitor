@@ -2,6 +2,11 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-11-30 — Live recovery API and signed Greenhouse Studio 2.50.2 (123)
+
+- Enabled the recovery service on the existing stack. Live paired-server fixture saved and restored setup and readings; anonymous access is denied. No customer records changed. Existing monitoring snapshots are unchanged.
+- Built and signed a standalone 2.50.2 APK from the 2.50.1 release source with this recovery patch. Verified 234 JVM tests, the existing signer and in-place Android 15 upgrade, and a fresh-phone restore with simulated cloud responses. AWS and the APK are independently verified; a real standalone offline/reconnect and credential recovery remain unverified or not included. Website and Drive publication are tracked separately.
+
 ## 2026-11-30 — Android cloud recovery and customer status
 
 - Added cloud save and restore for phone-only and paired-server greenhouses, network-constrained periodic sync, saved/waiting status, and a Quick Start restore entry. Cloud readings use a rolling seven days; local history is unchanged. The admin distinguishes cloud recovery from monitoring snapshots without exposing contents.
