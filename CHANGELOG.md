@@ -2,6 +2,11 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-11-30 — Seven-day recovery API (local, off by default)
+
+- Added a private account/house-scoped save, restore and status contract. Setup is separate from sparse expiring history; duplicate writes and stale/revoked collectors cannot silently replace a saved copy. No Govee secrets are accepted in this path.
+- 169 backend tests passed, including mocked DynamoDB transaction/role checks, restore, stale write denial and observation expiry. Android integration and deployment remain pending. No live backup was created or changed.
+
 ## 2026-11-30 — Cloud backups indicator deployed to Greenhouse Admin
 
 - Customers → customer profile → Cloud backups is live. Existing server backup times come from owned snapshot metadata; phone-only or missing backups are explicitly labeled, and shared servers are distinguished. No setup records, readings, or credentials are returned.

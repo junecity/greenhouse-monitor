@@ -1,5 +1,10 @@
 # Greenhouse Monitor — Codex project memory (AGENTS.md)
 
+## 2026-11-30 · Seven-day recovery backend implementation (not deployed)
+
+- A disabled-by-default customer recovery API reads/writes one canonical plan house per account. A DynamoDB transaction fences account, role, greenhouse registration and plan revision. Setup persists separately from compressed readings with TTL; old samples are excluded at restore even before TTL cleanup. Explicit takeover and recent login are required for a replacement phone to modify a previous collector's backup. The existing monitor backup and live admin indicator remain unchanged.
+- Verified 169 backend tests with modeled DynamoDB and Python compilation. No Android queue, offline indicator, opt-in Govee key storage or end-to-end restored app is claimed. `RECOVERY_BACKUP_ENABLED` is not set in the deployment stack; no customer data or AWS resources changed.
+
 ## 2026-11-30 · Live customer backup indicator and AWS deployment preference
 
 - Owner directed use of the signed-in AWS root session for the dedicated greenhouse deployment when it is the available identity; do not ask again solely because role assumption from root is unsupported. Use root as the initiating CLI caller, pass the existing restricted CloudFormation execution role, compare processed templates and review the exact change set. Use only the scoped existing portal asset destinations; never put or keep root credentials in source or artifacts or broaden permissions as part of a release.

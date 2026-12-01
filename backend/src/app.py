@@ -1685,6 +1685,13 @@ def handler(event, _context):
             principal = device_principal_from(event)
         else:
             principal = principal_from(event)
+        if len(parts) == 4 and parts[:2] == ["v1", "recovery"]:
+            if os.environ.get("RECOVERY_BACKUP_ENABLED") != "true":
+                return response(404, {"error": "not_found"})
+            from recovery_api import handle
+            claims = event.get("requestContext", {}).get("authorizer", {}).get("jwt", {}).get("claims", {})
+            return handle(table, principal, parts[2], parts[3], method, event.get("body"), response,
+                          device_authenticated, claims.get("auth_time"))
         if method == "POST" and parts == ["v1", "devices"]:
             if device_authenticated:
                 raise AccessDenied("device_route_not_allowed")
