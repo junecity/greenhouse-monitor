@@ -2,6 +2,11 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-11-30 — Cloud backups indicator deployed to Greenhouse Admin
+
+- Customers → customer profile → Cloud backups is live. Existing server backup times come from owned snapshot metadata; phone-only or missing backups are explicitly labeled, and shared servers are distinguished. No setup records, readings, or credentials are returned.
+- Reviewed the deployed Lambda-code-only change and verified the CloudFront release and anonymous denial. This release does not start the planned seven-day cloud recovery or Govee key backup.
+
 ## 2026-11-30 — Customer backup status (local)
 
 - Added a Cloud backups section to each admin customer profile. Paired server status comes from the persisted snapshot timestamp, not device connectivity. Phone-only greenhouse records show no cloud backup yet. Administrators do not receive backup contents or credentials.

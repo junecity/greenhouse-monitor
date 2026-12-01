@@ -1,5 +1,11 @@
 # Greenhouse Monitor — Codex project memory (AGENTS.md)
 
+## 2026-11-30 · Live customer backup indicator and AWS deployment preference
+
+- Owner directed use of the signed-in AWS root session for the dedicated greenhouse deployment when it is the available identity; do not ask again solely because role assumption from root is unsupported. Use root as the initiating CLI caller, pass the existing restricted CloudFormation execution role, compare processed templates and review the exact change set. Use only the scoped existing portal asset destinations; never put or keep root credentials in source or artifacts or broaden permissions as part of a release.
+- Deployed the per-customer backup status on greenhouse-monitor-admin-dev. Built on the byte-matched live backend and static portal baseline so existing standalone, shared server, sensor count and affiliate functionality was retained. Only AdminApiFunction code changed; no route definition, IAM, Cognito, table, other stack or customer writes. The private admin shows the last saved paired-server snapshot, no cloud backup, a shared-server note, or unavailable status. The new seven-day recovery, Android upload/restore, and Govee key backup remain unfinished.
+- Verified the running Lambda package digest, scoped ownership/status fixture, 19 portal tests, lint/configured build, CloudFront refresh, live Customers page and nine scripts, and anonymous API 401. Customer profile rendering after an authenticated portal login was not observed. Keep the previous immutable Lambda artifact and portal files for rollback.
+
 ## 2026-11-30 · Customer cloud-backup status and compact history foundation
 
 - The private admin customer profile lists an owned paired-server snapshot’s real save time, or no cloud backup yet. Planned phone-only houses are listed separately without implying protection. Read only the snapshot identity and timestamp; do not expose setup, sensor data or Govee keys to administrators. Older API responses display status unavailable.
