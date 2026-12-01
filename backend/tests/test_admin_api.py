@@ -332,8 +332,17 @@ class AdminDataTests(unittest.TestCase):
         }
         self.fake.query_items.append({"sk": "GREENHOUSE_PLAN", "tenantId": "tenant-12345678", "houses": [
             {"id": "phone-only-house", "name": "Phone-only house"},
+            {"id": "recovery-house", "name": "Recovery house"},
             {"id": "removed-house", "name": "Removed house", "removed": True},
         ]})
+        self.fake.items[("RECOVERY#account-12345678", "RECOVERY_SETUP#recovery-house")] = {
+            "accountId": "account-12345678", "tenantId": "tenant-12345678",
+            "houseId": "recovery-house", "savedAtMs": 1700000350123, "setupJson": "private",
+        }
+        self.fake.items[("RECOVERY#account-12345678", "RECOVERY_SETUP#phone-only-house")] = {
+            "accountId": "account-12345678", "tenantId": "wrong-owner",
+            "houseId": "phone-only-house", "savedAtMs": 1700000350123,
+        }
 
         result = admin_api.customer_detail("account-12345678")
 
@@ -343,8 +352,10 @@ class AdminDataTests(unittest.TestCase):
         self.assertEqual(result["backups"], [
             {"greenhouseId": "greenhouse-12345678", "name": "North House", "mode": "SERVER_SNAPSHOT", "lastSavedAt": 1700000300},
             {"greenhouseId": "phone-only-house", "name": "Phone-only house", "mode": "PHONE_ONLY", "lastSavedAt": None},
+            {"greenhouseId": "recovery-house", "name": "Recovery house", "mode": "CLOUD_RECOVERY", "lastSavedAt": 1700000350},
         ])
         self.assertNotIn("backupJson", json.dumps(result))
+        self.assertNotIn("setupJson", json.dumps(result))
 
     def test_support_can_revoke_device_but_cannot_grant_premium(self):
         principal = admin_api.AdminPrincipal("support", "support@example.test", "Support")

@@ -139,6 +139,15 @@ class HistoryStore(context: Context, private val suffix: String = "") : SQLiteOp
         }
     }
 
+    internal fun visitRecoveryReadings(from: Long, through: Long, visit: (HistoryReading) -> Unit) {
+        readableDatabase.query("readings", arrayOf("sensor_id", "sensor_name", "temperature", "humidity", "recorded_at", "light"),
+            "recorded_at > ? AND recorded_at <= ?", arrayOf(from.toString(), through.toString()), null, null,
+            "recorded_at DESC, id DESC").use { rows ->
+            while (rows.moveToNext()) visit(HistoryReading(rows.getString(0), rows.getString(1),
+                rows.getDouble(2), rows.getDouble(3), rows.getLong(4), rows.getString(5)))
+        }
+    }
+
     private fun writeRows(db: SQLiteDatabase, read: ((HistoryReading) -> Unit) -> Unit) {
         db.compileStatement("""INSERT OR IGNORE INTO readings(sensor_id,sensor_name,temperature,humidity,recorded_at,light)
             VALUES(?,?,?,?,?,?)""").use { insert ->

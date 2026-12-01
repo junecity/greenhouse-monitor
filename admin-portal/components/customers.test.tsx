@@ -14,6 +14,7 @@ vi.mock("@/hooks/use-admin-api", () => ({
     path.includes("/session") ? { role: "Owner" } : path.includes("?query=") ? { customers: [customer] } : {
       ...customer, devices: [], alerts: [], entitlement: { plan: "FREE", source: "FREE", videoAccessMode: "DISABLED" },
       backups: [{ greenhouseId: "fixture-greenhouse", name: "North House backup", mode: "SERVER_SNAPSHOT", lastSavedAt: 1700000300 },
+                { greenhouseId: "fixture-recovery", name: "Cloud-backed phone", mode: "CLOUD_RECOVERY", lastSavedAt: 1700000350 },
                 { greenhouseId: "fixture-phone-house", name: "Phone-only house", mode: "PHONE_ONLY", lastSavedAt: null }],
       greenhouses: [{ greenhouseId: "fixture-greenhouse", name: "North Greenhouse", serverDeviceId: "fixture-server", enabled: true, online: true, sensorCount: 3 }]
     }
@@ -24,8 +25,9 @@ describe("customer workspace", () => {
   it("shows a saved server timestamp and distinguishes unprotected phone-only setups", () => {
     render(<CustomersPage />);
     expect(screen.getByRole("region", { name: "Cloud backups" })).toBeInTheDocument();
-    expect(screen.getByText("Backed up")).toBeInTheDocument();
+    expect(screen.getAllByText("Backed up")).toHaveLength(2);
     expect(screen.getByText(/Last backed up.*Server snapshot/)).toBeInTheDocument();
+    expect(screen.getByText(/Last backed up.*Cloud recovery/)).toBeInTheDocument();
     expect(screen.getByText("No cloud backup yet")).toBeInTheDocument();
   });
   it("shows a customer with its server and hides technical account details", () => {

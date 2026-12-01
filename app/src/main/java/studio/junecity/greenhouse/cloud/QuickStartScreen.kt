@@ -19,11 +19,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import studio.junecity.greenhouse.data.EnergyUnit
+import studio.junecity.greenhouse.backup.supportsCloudRecovery
 import studio.junecity.greenhouse.model.GoveeSensor
 import studio.junecity.greenhouse.sensors.ShellyAdvertisement
 import studio.junecity.greenhouse.sensors.ShellyBluetooth
 import studio.junecity.greenhouse.settings.CloudEnrollment
 import studio.junecity.greenhouse.ui.DashboardTokens
+import studio.junecity.greenhouse.ui.CloudRecoveryPanel
 import studio.junecity.greenhouse.ui.ShellySensorPicker
 
 internal class QuickStartData(val zip: String, val length: Double, val width: Double, val height: Double?,
@@ -33,14 +35,16 @@ internal class QuickStartData(val zip: String, val length: Double, val width: Do
 internal fun QuickStartScreen(
     owner: CloudEnrollment,
     dismiss: () -> Unit,
+    onCloudRestored: () -> Unit = {},
     save: (QuickStartData) -> Unit
-) = QuickStartScreen(owner, dismiss, save) { ShellyBluetooth.advertisements(it, true) }
+) = QuickStartScreen(owner, dismiss, save, onCloudRestored) { ShellyBluetooth.advertisements(it, true) }
 
 @Composable
 internal fun QuickStartScreen(
     owner: CloudEnrollment,
     dismiss: () -> Unit,
     save: (QuickStartData) -> Unit,
+    onCloudRestored: () -> Unit = {},
     discoverShelly: (android.content.Context) -> kotlinx.coroutines.flow.Flow<ShellyAdvertisement>
 ) {
     val viewer = owner.role == CloudDeviceRole.ViewerClient
@@ -55,6 +59,7 @@ internal fun QuickStartScreen(
     var apiKey by remember { mutableStateOf("") }
     val shellySensors = remember(owner.deviceId) { mutableStateListOf<GoveeSensor>() }
     var sensorPanel by remember { mutableStateOf<String?>(null) }
+    var showRecovery by remember { mutableStateOf(false) }
     val first = if (viewer) 0 else 1
     BackHandler { if (step > first && step != 3) step-- else if (step == 3) step = 0 else dismiss() }
     val title = listOf("Quick start", "Your greenhouse", "Sensors and energy", "Greenhouse server")[step]
@@ -114,8 +119,22 @@ internal fun QuickStartScreen(
         if (step != 2 && step != 3) {
             Spacer(Modifier.height(10.dp))
             SecondaryButton("Skip for now", wide, false, dismiss)
+            if (step == first && supportsCloudRecovery(owner)) {
+                TextButton(onClick = { showRecovery = true }, modifier = wide) { Text("Restore existing setup") }
+            }
         }
     }
+    var recovered by remember { mutableStateOf(false) }
+    if (showRecovery) AlertDialog(
+        onDismissRequest = { showRecovery = false },
+        containerColor = DashboardTokens.PanelRaised,
+        title = { Text("Restore existing setup", color = DashboardTokens.White) },
+        text = {
+            CloudRecoveryPanel(owner, allowSaves = false, onRestored = { recovered = true; onCloudRestored() })
+        },
+        confirmButton = { TextButton(enabled = recovered, onClick = { showRecovery = false; dismiss() }) { Text("Open dashboard") } },
+        dismissButton = { TextButton(onClick = { showRecovery = false }) { Text("Back") } }
+    )
     when (sensorPanel) {
         "choices" -> SensorSetupDialog("Add sensors", { sensorPanel = null }) {
             val wide = Modifier.fillMaxWidth()

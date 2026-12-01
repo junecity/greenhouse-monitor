@@ -87,7 +87,7 @@ export function DashboardPage() {
 }
 
 type CustomerList = { customers: Customer[]; count: number };
-type CustomerBackup = { greenhouseId: string; name?: string | null; mode: "SERVER_SNAPSHOT" | "PHONE_ONLY"; lastSavedAt: number | null };
+type CustomerBackup = { greenhouseId: string; name?: string | null; mode: "SERVER_SNAPSHOT" | "PHONE_ONLY" | "CLOUD_RECOVERY"; lastSavedAt: number | null };
 type CustomerDetail = Customer & { backups?: CustomerBackup[]; addOns?: AddOn[]; devices: Device[]; greenhouses: { greenhouseId: string; name?: string; serverDeviceId?: string; enabled: boolean; authorizationStatus?: string; online?: boolean; lastConnection?: number; lastSensorSync?: number; cameraAvailability?: string; sensorCount?: number; batteryPercent?: number; charging?: boolean; networkType?: string; createdAt: number }[]; alerts: { id: string; type: string; priority: string; message: string; createdAt: number; acknowledgedAt?: number }[]; entitlement: Entitlement };
 
 export function CustomersPage() {
@@ -158,7 +158,7 @@ function CustomerDetailPanel({ accountId, onChanged }: { accountId: string; onCh
       <h3>Cloud backups</h3>
       {!detail.data.backups ? <p>Backup status unavailable.</p> : !detail.data.backups.length ? <p>No cloud backup yet.</p> : detail.data.backups.map((backup, index) => <div className="fleet-card" key={backup.greenhouseId}>
         <div className="fleet-line"><strong>{backup.name || `Greenhouse ${index + 1}`}</strong><span>{backup.lastSavedAt ? "Backed up" : "No cloud backup yet"}</span></div>
-        <small>{backup.lastSavedAt ? `Last backed up ${formatDate(backup.lastSavedAt)} · Server snapshot` : backup.mode === "PHONE_ONLY" ? "This phone’s local backups aren’t visible here." : "No saved server snapshot."}</small>
+        <small>{backup.lastSavedAt ? `Last backed up ${formatDate(backup.lastSavedAt)} · ${backup.mode === "CLOUD_RECOVERY" ? "Cloud recovery" : "Server snapshot"}` : backup.mode === "PHONE_ONLY" ? "This phone’s local backups aren’t visible here." : "No saved server snapshot."}</small>
       </div>)}
     </section>
     <details className="disclosure"><summary>Authorized phones ({detail.data.devices.filter(d => d.role === "VIEWER_CLIENT").length})</summary>

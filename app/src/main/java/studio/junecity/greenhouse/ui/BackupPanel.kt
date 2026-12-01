@@ -66,6 +66,10 @@ internal fun BackupPanel(onRestored: () -> Unit) {
         Text(if (viewer) "Save this phone’s forecast alerts. For greenhouse settings and complete sensor history, open Backup on the greenhouse phone."
             else "Save floor plans, sensor assignments, readings, alert rules and greenhouse settings in a backup file.",
             color = DashboardTokens.Muted, fontSize = 16.sp)
+        if (enrollment != null && supportsCloudRecovery(enrollment)) {
+            CloudRecoveryPanel(enrollment, onRestored = onRestored)
+            HorizontalDivider(color = DashboardTokens.Divider)
+        }
         Text("On this phone", color = Color.White, fontWeight = FontWeight.Bold)
         Text("Automatic daily copies · Latest three kept here", color = DashboardTokens.Muted)
         if (copies.isEmpty()) Text("Waiting for the first backup", color = DashboardTokens.Muted)

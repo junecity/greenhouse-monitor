@@ -142,7 +142,7 @@ class HeatingForecastTest {
             activity.setContent {
                 studio.junecity.greenhouse.cloud.QuickStartScreen(
                     studio.junecity.greenhouse.settings.CloudEnrollment("fixture", "", studio.junecity.greenhouse.cloud.CloudDeviceRole.ViewerClient),
-                    {}, { result = it })
+                    {}, save = { result = it })
             }
         }
         fun node(text: String) = compose.onNodeWithText(text)
@@ -192,7 +192,7 @@ class HeatingForecastTest {
             activity.setContent {
                 studio.junecity.greenhouse.cloud.QuickStartScreen(
                     studio.junecity.greenhouse.settings.CloudEnrollment("fixture", "", studio.junecity.greenhouse.cloud.CloudDeviceRole.ViewerClient),
-                    {}, { result = it }) {
+                    {}, { result = it }, discoverShelly = {
                     kotlinx.coroutines.flow.flow {
                         emit(studio.junecity.greenhouse.sensors.ShellyAdvertisement(id,
                             studio.junecity.greenhouse.sensors.ShellyModel.HT,
@@ -200,7 +200,7 @@ class HeatingForecastTest {
                             System.currentTimeMillis()))
                         kotlinx.coroutines.awaitCancellation()
                     }
-                }
+                })
             }
         }
         fun node(text: String) = compose.onNodeWithText(text)

@@ -16,6 +16,25 @@ MAX_COMPRESSED_HISTORY = 256 * 1024
 LIGHT_LEVELS = {"Dark", "Twilight", "Bright"}
 
 
+def recovery_key(account_id, house_id, kind):
+    # Keep plain account-directory queries away from settings and readings.
+    return {"pk": f"RECOVERY#{account_id}", "sk": f"{kind}#{house_id}"}
+
+
+def last_recovery_save(table, account_id, tenant_id, house_id):
+    item = table.get_item(
+        Key=recovery_key(account_id, house_id, "RECOVERY_SETUP"),
+        ProjectionExpression="accountId, tenantId, houseId, savedAtMs",
+        ConsistentRead=True,
+    ).get("Item") or {}
+    saved = item.get("savedAtMs")
+    if ((item.get("accountId"), item.get("tenantId"), item.get("houseId")) ==
+            (account_id, tenant_id, house_id)
+            and isinstance(saved, (int, Decimal)) and 0 < saved < 32_503_680_000_000):
+        return int(saved) // 1000
+    return None
+
+
 def _finite(value, minimum, maximum):
     return type(value) in (int, float) and minimum <= value <= maximum and math.isfinite(value)
 

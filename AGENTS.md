@@ -1,5 +1,10 @@
 # Greenhouse Monitor — Codex project memory (AGENTS.md)
 
+## 2026-11-30 · Greenhouse recovery client and admin status
+
+- Added opt-in Android backup in Settings and an explicit restore entry in Quick Start. The network-constrained worker saves setup and bounded real observations only for a verified home's current collector. Local copies and the separate monitoring snapshot contract remain intact. Android and admin status use confirmed service timestamps; admins only see projected metadata.
+- Recovery rows stay outside the account directory and are deleted atomically when the plan greenhouse is removed. The CloudFormation switch defaults off. Verified 224 Android JVM tests, APK and instrumentation assembly, lint, 170 backend tests (including live-baseline package fixtures), and 17 portal tests and a static build. Credential recovery is not included; API keys remain on the device. Local tests alone do not establish live restore, a signed public APK, or an AWS/Drive/website update.
+
 ## 2026-11-30 · Seven-day recovery backend implementation (not deployed)
 
 - A disabled-by-default customer recovery API reads/writes one canonical plan house per account. A DynamoDB transaction fences account, role, greenhouse registration and plan revision. Setup persists separately from compressed readings with TTL; old samples are excluded at restore even before TTL cleanup. Explicit takeover and recent login are required for a replacement phone to modify a previous collector's backup. The existing monitor backup and live admin indicator remain unchanged.

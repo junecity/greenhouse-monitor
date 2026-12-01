@@ -273,6 +273,10 @@ class AuthenticatedCloudGateway(
     internal suspend fun temperatureBackup(greenhouseId: String): JSONObject? =
         requestOrNull("GET", "/v1/greenhouses/${segment(greenhouseId)}/backup?temperatureOnly=true&includeHumidity=true")?.optJSONObject("backup")
 
+    internal suspend fun recovery(houseId: String, action: RecoveryAction, body: JSONObject? = null) =
+        request(if (action == RecoveryAction.Save) "POST" else "GET",
+            "/v1/recovery/${segment(houseId)}/${action.path}", body)
+
     private suspend fun request(method: String, path: String, body: JSONObject? = null): JSONObject =
         requestOrNull(method, path, body) ?: JSONObject()
 
@@ -312,6 +316,10 @@ class AuthenticatedCloudGateway(
         val JSON = "application/json; charset=utf-8".toMediaType()
         val EMPTY = ByteArray(0).toRequestBody(null)
     }
+}
+
+internal enum class RecoveryAction(val path: String) {
+    Status("status"), Restore("restore"), Save("save")
 }
 
 class ServerPairingGateway(

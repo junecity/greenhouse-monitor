@@ -149,7 +149,7 @@ internal fun CloudOnboardingGate(
             "Service unavailable",
             "This build cannot connect to Greenhouse Studio account services."
         )
-        showGuide -> QuickStartScreen(requireNotNull(enrollment), { finishGuide() }) { data ->
+        showGuide -> QuickStartScreen(requireNotNull(enrollment), { finishGuide() }, onCloudRestored = onReturnToAccount) { data ->
             onSetup(data)
             finishGuide()
         }

@@ -82,8 +82,8 @@ class RecoveryApiTest(unittest.TestCase):
         expired = self.call("restore", now=self.now + WEEK_MS)[1]
         self.assertEqual(expired["setup"], doc["setup"])
         self.assertEqual(expired["readings"], [])
-        self.assertNotIn("expiresAt", self.get("ACCOUNT#account-test", "RECOVERY_SETUP#phone-house"))
-        self.assertIn("expiresAt", self.get("ACCOUNT#account-test", "RECOVERY_READINGS#phone-house"))
+        self.assertNotIn("expiresAt", self.get("RECOVERY#account-test", "RECOVERY_SETUP#phone-house"))
+        self.assertIn("expiresAt", self.get("RECOVERY#account-test", "RECOVERY_READINGS#phone-house"))
 
     def test_other_phones_cannot_overwrite_without_owner_confirmation(self):
         self.assertEqual(self.call("save", request=self.doc())[0], 200)
@@ -110,3 +110,12 @@ class RecoveryApiTest(unittest.TestCase):
         bad["setup"]["goveeApiKey"] = "never-included"
         self.assertEqual(self.call("save", request=bad)[0], 400)
         self.assertEqual(self.call("restore")[0], 404)
+
+    def test_removing_house_also_deletes_recovery(self):
+        self.assertEqual(self.call("save", request=self.doc())[0], 200)
+        key = "RECOVERY#account-test"
+        self.assertTrue(self.get(key, "RECOVERY_SETUP#phone-house"))
+        request = event("/v1/greenhouse-plan/remove", "POST", body={"houseId": "phone-house"}, device_id=self.phone)
+        self.assertEqual(app.handler(request, None)["statusCode"], 200)
+        self.assertFalse(self.get(key, "RECOVERY_SETUP#phone-house"))
+        self.assertFalse(self.get(key, "RECOVERY_READINGS#phone-house"))

@@ -16,7 +16,7 @@ from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 
 from google_play_verifier import GREENHOUSE_SKU, GooglePlayVerificationError, verify_google_play_purchase
-from recovery_backup import last_paired_snapshot
+from recovery_backup import last_paired_snapshot, last_recovery_save
 
 
 table = boto3.resource("dynamodb").Table(os.environ["TABLE_NAME"])
@@ -373,12 +373,20 @@ def customer_detail(account_id: str) -> dict:
     ]
     plan = next((item for item in inventory if item.get("sk") == "GREENHOUSE_PLAN"
                  and item.get("tenantId") == record["tenantId"]), {})
-    customer["backups"].extend(
-        {"greenhouseId": row["id"], "name": row.get("name"), "mode": "PHONE_ONLY", "lastSavedAt": None}
-        for row in plan.get("houses", []) if row.get("id") and not row.get("removed")
-        and not row.get("serverGreenhouseId") and not row.get("hostingGreenhouseId")
-        and row["id"] not in greenhouse_ids
-    )
+    backups = {row["greenhouseId"]: row for row in customer["backups"]}
+    for row in plan.get("houses", []):
+        if not row.get("id") or row.get("removed"):
+            continue
+        root = row.get("serverGreenhouseId")
+        host = root or row.get("hostingGreenhouseId")
+        backup_id = root or row["id"]
+        saved_at = last_recovery_save(table, account_id, record["tenantId"], row["id"])
+        if saved_at:
+            backups[backup_id] = {"greenhouseId": backup_id, "name": row.get("name"), "mode": "CLOUD_RECOVERY",
+                                  "lastSavedAt": saved_at}
+        elif not host and backup_id not in greenhouse_ids:
+            backups[backup_id] = {"greenhouseId": backup_id, "name": row.get("name"), "mode": "PHONE_ONLY", "lastSavedAt": None}
+    customer["backups"] = list(backups.values())
     customer["alerts"] = sorted(alerts, key=lambda value: value["createdAt"], reverse=True)[:25]
     customer["entitlement"] = _safe_entitlement(entitlement_record(account_id))
     return customer

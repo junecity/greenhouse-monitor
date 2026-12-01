@@ -2,6 +2,11 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-11-30 — Android cloud recovery and customer status
+
+- Added cloud save and restore for phone-only and paired-server greenhouses, network-constrained periodic sync, saved/waiting status, and a Quick Start restore entry. Cloud readings use a rolling seven days; local history is unchanged. The admin distinguishes cloud recovery from monitoring snapshots without exposing contents.
+- Validated Android debug and test APK assembly, 224 JVM tests, lint, 170 backend tests, 17 admin tests and the admin build. Govee keys are not uploaded. Device and live publishing acceptance are tracked separately from these local builds.
+
 ## 2026-11-30 — Seven-day recovery API (local, off by default)
 
 - Added a private account/house-scoped save, restore and status contract. Setup is separate from sparse expiring history; duplicate writes and stale/revoked collectors cannot silently replace a saved copy. No Govee secrets are accepted in this path.

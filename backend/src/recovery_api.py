@@ -11,7 +11,7 @@ from botocore.exceptions import ClientError
 
 import greenhouse_plan
 from domain import AccessDenied
-from recovery_backup import MAX_SENSORS, WEEK_MS, compact_history
+from recovery_backup import MAX_SENSORS, WEEK_MS, compact_history, recovery_key
 
 MAX_REQUEST = 2_000_000
 MAX_SETUP = 24_000
@@ -25,10 +25,6 @@ def _error(status, code):
 
 def _row(table, key):
     return table.get_item(Key=key, ConsistentRead=True).get("Item") or {}
-
-
-def _key(account_id, house_id, prefix):
-    return {"pk": f"ACCOUNT#{account_id}", "sk": f"{prefix}#{house_id}"}
 
 
 def _number(value, minimum, maximum):
@@ -121,9 +117,13 @@ def _authorized(table, principal, house_id, device_authenticated):
         house_key = {"pk": f"GREENHOUSE#{host}", "sk": "METADATA"}
         server = _row(table, house_key)
         if (device.get("role") != "GREENHOUSE_SERVER" or not device_authenticated or device.get("greenhouseId") != host
+                or not device.get("deviceSecretHash")
                 or any(server.get(k) != v for k, v in owner.items()) or not server.get("enabled")
                 or server.get("serverDeviceId") != principal.device_id):
             raise AccessDenied("recovery_not_authorized")
+        guards[1] = _guard(table, device_key, {**owner, "role": "GREENHOUSE_SERVER", "enabled": True,
+                                              "greenhouseId": host, "deviceSecretHash": device["deviceSecretHash"]},
+                           ["communicationSuspended"])
         guards.append(_guard(table, house_key, {**owner, "enabled": True, "serverDeviceId": principal.device_id}))
         return owner, guards, True
     if device.get("role") != "VIEWER_CLIENT" or device_authenticated:
@@ -153,8 +153,8 @@ def handle(table, principal, house_id, action, method, raw, response, device_aut
         return response(404, {"error": "not_found"})
     house_id = greenhouse_plan.house_id_of(house_id)
     owner, guards, is_server = _authorized(table, principal, house_id, device_authenticated)
-    key = _key(principal.account_id, house_id, "RECOVERY_SETUP")
-    hist_key = _key(principal.account_id, house_id, "RECOVERY_READINGS")
+    key = recovery_key(principal.account_id, house_id, "RECOVERY_SETUP")
+    hist_key = recovery_key(principal.account_id, house_id, "RECOVERY_READINGS")
     current = _row(table, key)
     if current and any(current.get(k) != v for k, v in owner.items()):
         raise AccessDenied("recovery_not_authorized")

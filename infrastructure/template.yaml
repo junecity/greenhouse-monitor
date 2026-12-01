@@ -3,6 +3,11 @@ Transform: AWS::Serverless-2016-10-31
 Description: Dedicated Greenhouse Monitor backend foundation. Not deployed by this repository.
 
 Parameters:
+  EnableRecoveryBackup:
+    Type: String
+    Default: "false"
+    AllowedValues: ["false", "true"]
+    Description: Enable the private greenhouse setup and seven-day recovery API.
   ServerReleaseBucketName:
     Type: String
     Default: ''
@@ -295,6 +300,7 @@ Resources:
       ReservedConcurrentExecutions: 20
       Environment:
         Variables:
+          RECOVERY_BACKUP_ENABLED: !Ref EnableRecoveryBackup
           GOOGLE_PLAY_CREDENTIALS_SECRET_ID: !Ref GooglePlayCredentialsSecretArn
           GREENHOUSE_PLAN_SALES_MODE: !Ref GreenhousePlanSalesMode
           GREENHOUSE_PLAN_MAX_EXTRAS: !Ref GreenhousePlanMaxExtras

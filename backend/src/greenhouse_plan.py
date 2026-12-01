@@ -84,12 +84,21 @@ def write_params(plan):
     return params
 
 
-def save(table, plan):
+def save(table, plan, *, remove_recovery=None):
     params = write_params(plan)
     try:
-        table.put_item(**params)
+        if remove_recovery:
+            from recovery_backup import recovery_key
+            account_id = plan["pk"].removeprefix("ACCOUNT#")
+            table.meta.client.transact_write_items(TransactItems=[
+                {"Put": {"TableName": table.name, **params}},
+                *({"Delete": {"TableName": table.name, "Key": recovery_key(account_id, remove_recovery, kind)}}
+                  for kind in ("RECOVERY_SETUP", "RECOVERY_READINGS")),
+            ])
+        else:
+            table.put_item(**params)
     except ClientError as error:
-        if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+        if error.response["Error"]["Code"] in ("ConditionalCheckFailedException", "TransactionCanceledException", "TransactionConflictException"):
             raise PlanError(409, "greenhouse_plan_changed") from error
         raise
     return params["Item"]
@@ -348,7 +357,7 @@ def handle(table, principal, requester, method, operation, body, catalog_for, re
         if host and operation == "activate":
             next(r for r in plan["houses"] if r["id"] == args["houseId"])["hostingGreenhouseId"] = host
         if plan != old or not plan["revision"]:
-            plan = save(table, plan)
+            plan = save(table, plan, remove_recovery=args["houseId"] if operation == "remove" else None)
     return response(200, state(plan, principal, catalog_for, viewer=viewer))
 
 
