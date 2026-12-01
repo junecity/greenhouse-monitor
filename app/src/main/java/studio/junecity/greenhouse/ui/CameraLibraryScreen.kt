@@ -54,12 +54,7 @@ internal fun CameraContent(
         onDispose { unsubscribe() }
     }
     if (state.standalone || enrollment.isStandaloneClient()) {
-        CameraMessage(
-            "Add a greenhouse camera",
-            "Pair a second phone in Settings → Connectivity for live video, clips and timelapses.",
-            d,
-            t,
-        )
+        VideoTutorials(message = "Pair a second phone in Settings → Connectivity for live video, clips and timelapses.")
         return
     }
     val house = enrollment?.greenhouseId.orEmpty()
@@ -378,7 +373,7 @@ internal fun CameraWorkspace(
                                     d,
                                     t,
                                 )
-                            !server -> RemoteCameraFeed(d, t, Modifier.fillMaxSize(), report)
+                            !server -> RemoteCameraFeed(d, t, Modifier.fillMaxSize(), report, tutorials = true)
                             !permission ->
                                 CameraMessage(
                                     "Camera access required",
@@ -573,7 +568,7 @@ private fun CameraAction(s: String, primary: Boolean = false, onClick: () -> Uni
 }
 
 @Composable
-private fun MoviePlayer(uri: Uri, close: () -> Unit) {
+internal fun MoviePlayer(uri: Uri, title: String = "Playback", close: () -> Unit) {
     var error by remember(uri) { mutableStateOf(false) }
     Dialog(
         onDismissRequest = close,
@@ -582,7 +577,7 @@ private fun MoviePlayer(uri: Uri, close: () -> Unit) {
         Surface(color = DashboardTokens.Background) {
             Column(Modifier.fillMaxSize().padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Playback", Modifier.weight(1f), color = Color.White, fontSize = 20.sp)
+                    Text(title, Modifier.weight(1f), color = Color.White, fontSize = 20.sp)
                     CameraAction("Close", onClick = close)
                 }
                 if (error) CameraNote("This recording could not be played. Close and try again.")

@@ -7,6 +7,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,7 +52,7 @@ private val ProGreen=DashboardTokens.Green
 private val ProPanel=DashboardTokens.Panel
 private val ProEdge=DashboardTokens.PanelEdge
 
-@Composable fun DashboardScreen(state:GreenhouseUiState,status:DeviceStatus,now:LocalDateTime,onNavigate:(AppScreen)->Unit,modifier:Modifier=Modifier,onManageSensors:()->Unit={onNavigate(AppScreen.Settings)},onRefresh:()->Unit={},onForecast:()->Unit={},heatingSummary:String?=null,onHeating:(()->Unit)?=null,onCool:()->Unit={onNavigate(AppScreen.Zones)},onSaveFans:((String,List<CirculationFan>)->Unit)?=null,onMonitoring: (() -> Unit)? = null){
+@Composable fun DashboardScreen(state:GreenhouseUiState,status:DeviceStatus,now:LocalDateTime,onNavigate:(AppScreen)->Unit,modifier:Modifier=Modifier,onManageSensors:()->Unit={onNavigate(AppScreen.Settings)},onRefresh:()->Unit={},onForecast:()->Unit={},heatingSummary:String?=null,onHeating:(()->Unit)?=null,onCool:()->Unit={onNavigate(AppScreen.Zones)},onSaveFans:((String,List<CirculationFan>)->Unit)?=null,onMonitoring: (() -> Unit)? = null, onUpdatePreferences: (((AppPreferences) -> AppPreferences) -> Unit)? = null){
     val context=LocalContext.current
     val cardEntranceDuration=accessibleMotionDuration(AppMotion.CardEntranceMs)
     var entered by remember{mutableStateOf(false)}
@@ -59,22 +61,36 @@ private val ProEdge=DashboardTokens.PanelEdge
     var cameraPermission by remember{mutableStateOf(ContextCompat.checkSelfPermission(context,Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED)}
     val cameraPermissionLauncher=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){cameraPermission=it}
     LaunchedEffect(state.preferences.cameraMode,state.standalone){if(!state.standalone&&state.preferences.cameraMode==CameraMode.CameraServer&&!cameraPermission)cameraPermissionLauncher.launch(Manifest.permission.CAMERA)}
-    ApprovedFrame(AppScreen.Dashboard,status,now,onNavigate,modifier,showTitle=false,state=state){d,t->
+    var switching by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val choose = { switching = true }
+    if (switching && onUpdatePreferences != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { switching = false },
+            title = { Text("Switch greenhouse", color = Color.White) },
+            text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                GreenhouseManager(state.preferences, state.sensors,
+                    state.standalone || state.preferences.cameraMode != CameraMode.ViewerClient,
+                    onUpdatePreferences, onSelect = { switching = false }, onCreated = { switching = false },
+                    picking = true)
+            } },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { switching = false }) { Text("Close", color = ProAmber) } },
+            containerColor = DashboardTokens.PanelRaised)
+    }
+    ApprovedFrame(AppScreen.Dashboard,status,now,onNavigate,modifier,showTitle=false,state=state,
+        onSwitchGreenhouse = choose.takeIf { onUpdatePreferences != null }){d,t->
         val greenhouse=state.preferences.activeGreenhouse
         if (!greenhouse.isMonitoring()) {
             ProPanel(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.Center,
+                Column(Modifier.fillMaxSize().dashboardLensClearance().padding(20.dp), verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(greenhouse.name, color = DashboardTokens.Muted, fontSize = 16.sp)
-                    Text(if (greenhouse.awaitingPlanCheck) "Verifying your greenhouse" else "Monitoring paused", color = ProAmber, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    Text(if (greenhouse.awaitingPlanCheck) "Connect to confirm your first included greenhouse or choose an existing one in Settings." else "Readings and alerts are paused. Your history and sensor setup are saved.",
+                    Text(if (greenhouse.setupOnly) "Monitoring off" else if (greenhouse.awaitingPlanCheck) "Choose a greenhouse" else "Monitoring paused", color = ProAmber, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text(if (greenhouse.setupOnly) "Your floor plan is saved. Open Settings → Greenhouses to check access for live readings and alerts." else if (greenhouse.awaitingPlanCheck) "Open an existing greenhouse, or check this floor plan’s monitoring access in Settings → Greenhouses." else "Readings and alerts are paused. Your history and sensor setup are saved.",
                         color = Color.White, textAlign = TextAlign.Center)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (greenhouse.awaitingPlanCheck) androidx.compose.material3.TextButton(onClick = {
-                            studio.junecity.greenhouse.cloud.GreenhousePlanWorker.schedule(context)
-                        }) { Text("Retry", color = ProAmber) }
-                        else androidx.compose.material3.TextButton(onClick = { onNavigate(AppScreen.History) }) { Text("View history", color = ProAmber) }
-                        androidx.compose.material3.TextButton(onClick = { onNavigate(AppScreen.Settings) }) { Text("Manage greenhouses", color = ProAmber) }
+                        if (!greenhouse.awaitingPlanCheck && !greenhouse.setupOnly) androidx.compose.material3.TextButton(onClick = { onNavigate(AppScreen.History) }) { Text("View history", color = ProAmber) }
+                        androidx.compose.material3.Button(onClick = { if (onUpdatePreferences != null) choose() else onNavigate(AppScreen.Settings) },
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = ProAmber, contentColor = Color.Black)) { Text("Switch greenhouse") }
                     }
                 }
             }
@@ -95,7 +111,7 @@ private val ProEdge=DashboardTokens.PanelEdge
             val date = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
                 .format(java.util.Date(at))
             Text("Monitoring and alerts pause on $date", color = ProAmber, fontSize = t(14f),
-                modifier = Modifier.fillMaxWidth().clickable { onNavigate(AppScreen.Settings) }.padding(vertical = d(4f)))
+                modifier = Modifier.fillMaxWidth().dashboardLensClearance().clickable { onNavigate(AppScreen.Settings) }.padding(vertical = d(4f)))
         }
         Row(Modifier.fillMaxSize().alpha(contentAlpha).graphicsLayer{translationY=(1f-contentAlpha)*d(8f).toPx()},horizontalArrangement=Arrangement.spacedBy(d(14f))){
             Row(Modifier.weight(.59f).fillMaxHeight(),horizontalArrangement=Arrangement.spacedBy(d(14f))){
@@ -108,9 +124,13 @@ private val ProEdge=DashboardTokens.PanelEdge
                     onHeating ?: { onNavigate(AppScreen.Energy) }, onCool, { fanOpen = true }, onMonitoring)
             }
             Column(Modifier.weight(.41f).fillMaxHeight(),verticalArrangement=Arrangement.spacedBy(d(14f))){
-                ProPanel(Modifier.weight(.56f).fillMaxWidth()){Box(Modifier.fillMaxSize().dashboardLensClearance(curved=true)){
-                    if(state.standalone)Box(Modifier.fillMaxSize().clickable{onNavigate(AppScreen.Settings)},contentAlignment=Alignment.Center){Text(if(state.sensors.isEmpty())"Add sensors" else "Manage greenhouse",color=ProAmber,fontSize=t(22f),fontWeight=FontWeight.Bold)}
-                    else if(state.preferences.cameraMode==CameraMode.ViewerClient)RemoteCameraFeed(d,t,Modifier.fillMaxSize())
+                ProPanel(Modifier.weight(.56f).fillMaxWidth()){Box(Modifier.fillMaxSize().dashboardLensClearance()){
+                    if(state.standalone) VideoTutorials(action = {
+                        androidx.compose.material3.TextButton(onClick = { onNavigate(AppScreen.Settings) }) {
+                            Text(if (state.sensors.isEmpty()) "Add sensors" else "Manage greenhouse", color = ProAmber)
+                        }
+                    })
+                    else if(state.preferences.cameraMode==CameraMode.ViewerClient)RemoteCameraFeed(d,t,Modifier.fillMaxSize(),tutorials=true)
                     else if(cameraPermission)FrontCameraFeed(d,t,Modifier.fillMaxSize(),state.preferences.cameraStreamQuality)
                     else Box(Modifier.fillMaxSize().clickable{cameraPermissionLauncher.launch(Manifest.permission.CAMERA)},contentAlignment=Alignment.Center){Column(horizontalAlignment=Alignment.CenterHorizontally){DashboardIconView(DashboardIcon.Camera,ProAmber,Modifier.size(d(54f)));Text("Enable front camera",color=Color.White,fontSize=t(16f));Text("Tap to allow camera access",color=DashboardTokens.Muted,fontSize=t(11f))}}
                 }}
@@ -135,7 +155,7 @@ private val ProEdge=DashboardTokens.PanelEdge
     val weather=state.weather
     val icon = forecastIcon(weather.condition)
     ProPanel(modifier) {
-        BoxWithConstraints(Modifier.fillMaxSize().dashboardLensClearance(curved=true).padding(horizontal=d(14f))) {
+        BoxWithConstraints(Modifier.fillMaxSize().dashboardLensClearance().padding(horizontal=d(14f))) {
             val compact=maxWidth < 190.dp
             Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically) {
                 if(!compact) {
@@ -154,7 +174,7 @@ private val ProEdge=DashboardTokens.PanelEdge
                 Spacer(Modifier.width(d(12f)))
                 Column(Modifier.weight(1.17f)) {
                     Text(weather.location,color=DashboardTokens.Muted,fontSize=t(if(compact) 12f else 13f),maxLines=2)
-                    Text(weather.condition,color=Color.White,fontSize=t(if(compact) 13f else 16f),fontWeight=FontWeight.Bold,maxLines=2)
+                    Text(if (weather.stale && weather.temperatureF != null) "Last known" else weather.condition,color=Color.White,fontSize=t(if(compact) 13f else 16f),fontWeight=FontWeight.Bold,maxLines=2)
                     Spacer(Modifier.height(d(4f)))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         DashboardIconView(DashboardIcon.Calendar, ProAmber, Modifier.size(d(14f)), contentDescription = null)
@@ -170,7 +190,7 @@ private val ProEdge=DashboardTokens.PanelEdge
 
 @Composable private fun MiniMetric(label:String,value:String,icon:DashboardIcon,color:Color,d:(Float)->androidx.compose.ui.unit.Dp,t:(Float)->androidx.compose.ui.unit.TextUnit,modifier:Modifier) {
     ProPanel(modifier) {
-        BoxWithConstraints(Modifier.fillMaxSize().dashboardLensClearance(curved=true).padding(d(16f))) {
+        BoxWithConstraints(Modifier.fillMaxSize().dashboardLensClearance().padding(d(16f))) {
             val compact = maxWidth < d(142f)
             Row(Modifier.fillMaxSize(), verticalAlignment=Alignment.CenterVertically) {
                 if (!compact) {
@@ -238,7 +258,7 @@ private val ProEdge=DashboardTokens.PanelEdge
     val duration = accessibleMotionDuration(AppMotion.SensorSelectionMs)
     val live = sensors.count { it.isFresh() }
     ProPanel(modifier) {
-        Column(Modifier.fillMaxSize().dashboardLensClearance(curved=true).padding(d(16f))) {
+        Column(Modifier.fillMaxSize().dashboardLensClearance().padding(d(16f))) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Sensors (${sensors.size})", color=Color.White, fontSize=t(18f), fontWeight=FontWeight.ExtraBold)
                 val status = when {
@@ -292,10 +312,10 @@ private val ProEdge=DashboardTokens.PanelEdge
 
 @Composable fun ApprovedFrame(current: AppScreen, status: DeviceStatus, now: LocalDateTime,
     onNavigate: (AppScreen) -> Unit, modifier: Modifier = Modifier, showTitle: Boolean = true,
-    state: GreenhouseUiState, content: @Composable ((Float)->androidx.compose.ui.unit.Dp, (Float)->androidx.compose.ui.unit.TextUnit)->Unit) {
+    state: GreenhouseUiState, onSwitchGreenhouse: (() -> Unit)? = null, content: @Composable ((Float)->androidx.compose.ui.unit.Dp, (Float)->androidx.compose.ui.unit.TextUnit)->Unit) {
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     BoxWithConstraints(modifier.background(Brush.radialGradient(listOf(Color(0xFF1C1D1F), Color(0xFF08090A)), radius=1500f))
-        .then(if (current == AppScreen.Dashboard) Modifier else Modifier.displayCutoutPadding())) {
+        .cameraRim().then(if (current == AppScreen.Dashboard) Modifier else Modifier.displayCutoutPadding())) {
         val portrait = maxHeight > maxWidth
         val scale = if (portrait) (maxWidth.value/430f).coerceIn(.82f,1.05f)
             else .43f * minOf(maxWidth.value/800f,maxHeight.value/360f).coerceIn(.85f,1.30f)
@@ -309,7 +329,17 @@ private val ProEdge=DashboardTokens.PanelEdge
                     .padding(end=if(portrait)0.dp else d(20f)), verticalAlignment=Alignment.CenterVertically) {
                     if (showTitle) Text(current.name, color=Color.White, fontSize=t(if(portrait)26f else 22f),
                         fontWeight=FontWeight.ExtraBold, modifier=Modifier.padding(start=if(portrait)0.dp else d(28f)))
-                    Spacer(Modifier.weight(1f))
+                    if (onSwitchGreenhouse != null) {
+                        Row(Modifier.weight(1f).padding(start = d(12f)), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.clip(RoundedCornerShape(12.dp)).background(ProPanel)
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Switch greenhouse", onClick = onSwitchGreenhouse)
+                                .padding(horizontal = 10.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(state.preferences.activeGreenhouse.name, Modifier.weight(1f, fill = false), color = Color.White,
+                                    fontSize = t(15f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Text(" ▾", color = ProAmber, fontSize = t(16f))
+                            }
+                        }
+                    } else Spacer(Modifier.weight(1f))
                     val viewer = !state.standalone && state.preferences.cameraMode == CameraMode.ViewerClient
                     val showRemoteHealth = viewer && current != AppScreen.Settings
                     PhoneHealthBadge(if (showRemoteHealth) state.serverStatus else status, showRemoteHealth, state.standalone || (viewer && current == AppScreen.Settings), portrait, now.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())

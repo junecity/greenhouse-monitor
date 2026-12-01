@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +36,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -60,6 +62,7 @@ import com.google.zxing.MultiFormatWriter
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.amplifyframework.auth.AuthException
+import com.amplifyframework.auth.result.step.AuthSignInStep
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import studio.junecity.greenhouse.model.CameraMode
@@ -73,7 +76,7 @@ import java.nio.charset.StandardCharsets
 import java.security.SecureRandom
 import java.util.Base64
 
-private enum class OnboardingStep { Auth, Confirm, ResetPassword, ServerApproval }
+private enum class OnboardingStep { Welcome, Auth, Create, Confirm, ResetPassword, ServerApproval }
 
 fun pairingCodeFromPayload(payload: String): String? {
     val value = payload.trim()
@@ -192,7 +195,7 @@ private fun CloudOnboarding(
     val deviceId = remember { secure.cloudDeviceId() }
     val gateway = remember(auth, deviceId) { auth?.gateway(deviceId) }
     val serverPairing = remember(configuration.apiBaseUrl) { ServerPairingGateway(configuration.apiBaseUrl) }
-    var step by remember { mutableStateOf(OnboardingStep.Auth) }
+    var step by remember { mutableStateOf(OnboardingStep.Welcome) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmationCode by remember { mutableStateOf("") }
@@ -217,8 +220,10 @@ private fun CloudOnboarding(
         scope.launch {
             busy = true
             message = null
-            runCatching { action() }.onFailure { message = accountErrorMessage(it) }
-            busy = false
+            try { action() }
+            catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (error: Exception) { message = accountErrorMessage(error) }
+            finally { busy = false }
         }
     }
 
@@ -243,8 +248,7 @@ private fun CloudOnboarding(
             restoreAttempt++
         }
     }
-    LaunchedEffect(auth, gateway, existingEnrollment, restoreAttempt, step) {
-        if (step != OnboardingStep.Auth) return@LaunchedEffect
+    LaunchedEffect(auth, gateway, existingEnrollment, restoreAttempt) {
         if (existingEnrollment?.role == CloudDeviceRole.GreenhouseServer && existingEnrollment.deviceSecret != null) {
             busy = true
             runCatching {
@@ -325,15 +329,25 @@ private fun CloudOnboarding(
         }.onFailure { message = accountErrorMessage(it); busy = false }
     }
 
+    fun open(next: OnboardingStep) {
+        step = next
+        password = ""
+        confirmationCode = ""
+        message = null
+    }
     CloudSetupShell(
         title = when (step) {
-            OnboardingStep.Auth -> "Your greenhouse account"
+            OnboardingStep.Welcome -> "Welcome"
+            OnboardingStep.Auth -> "Sign in"
+            OnboardingStep.Create -> "Create your free account"
             OnboardingStep.Confirm -> "Verify your email"
             OnboardingStep.ResetPassword -> "Reset your password"
             OnboardingStep.ServerApproval -> "Pair greenhouse server"
         },
         subtitle = when (step) {
-            OnboardingStep.Auth -> "Sign in to monitor your greenhouse securely from this phone or another device."
+            OnboardingStep.Welcome -> "See your greenhouse readings, history, and alerts in one place."
+            OnboardingStep.Auth -> "Use the email linked to your greenhouse."
+            OnboardingStep.Create -> "Enter your email to get started."
             OnboardingStep.Confirm -> "Enter the verification code sent to your email."
             OnboardingStep.ResetPassword -> "Enter the code sent to your email and choose a new password."
             OnboardingStep.ServerApproval -> "Approve this phone in Settings → Connectivity on your signed-in client."
@@ -342,46 +356,40 @@ private fun CloudOnboarding(
         busy = busy
     ) {
         when (step) {
+            OnboardingStep.Welcome -> {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PrimaryButton("Create free account", Modifier.fillMaxWidth(), busy) { open(OnboardingStep.Create) }
+                    SecondaryButton("Sign in", Modifier.fillMaxWidth(), busy) { open(OnboardingStep.Auth) }
+                    TextButton(enabled = !busy, onClick = {
+                        scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                            .setPrompt("Scan the server code shown on your client phone").setBeepEnabled(false).setOrientationLocked(false))
+                    }) { Text("Set up a greenhouse phone", color = DashboardTokens.Amber) }
+                }
+            }
             OnboardingStep.Auth -> {
                 CloudField(email, { email = it }, "Email", KeyboardType.Email)
                 CloudField(password, { password = it }, "Password", KeyboardType.Password, password = true)
-                Text(
-                    "For a new account: 12+ characters with uppercase, lowercase, a number, and a symbol.",
-                    color = DashboardTokens.Muted,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    modifier = Modifier.padding(bottom = 14.dp)
-                )
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     PrimaryButton("Sign in", Modifier.fillMaxWidth(), busy) {
                         val manager = auth ?: return@PrimaryButton
                         val api = gateway ?: return@PrimaryButton
                         runAction {
                             val result = manager.signIn(email, password)
-                            if (!result.isSignedIn) error("Additional account verification is required")
+                            if (!result.isSignedIn) {
+                                if (result.nextStep.signInStep == AuthSignInStep.CONFIRM_SIGN_UP) {
+                                    open(OnboardingStep.Confirm)
+                                    return@runAction
+                                }
+                                error("Additional account verification is required")
+                            }
                             onComplete(registerViewer(manager, api), true)
                         }
                     }
-                    SecondaryButton("Create account", Modifier.fillMaxWidth(), busy) {
-                        val manager = auth ?: return@SecondaryButton
-                        newAccountPasswordIssue(password)?.let {
-                            message = it
-                            return@SecondaryButton
-                        }
-                        runAction {
-                            val result = manager.signUp(email, password)
-                            step = if (result.isSignUpComplete) OnboardingStep.Auth else OnboardingStep.Confirm
-                            message = if (result.isSignUpComplete) "Account created. Sign in to continue." else null
-                        }
-                    }
-                    SecondaryButton("Scan QR Code to Pair as Server", Modifier.fillMaxWidth(), busy) {
-                        scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan the server code shown on your client phone").setBeepEnabled(false).setOrientationLocked(false))
-                    }
-                    SecondaryButton("Forgot password?", Modifier.fillMaxWidth(), busy) {
-                        val manager = auth ?: return@SecondaryButton
+                    TextButton(enabled = !busy, onClick = forgot@{
+                        val manager = auth ?: return@forgot
                         if (email.isBlank()) {
                             message = "Enter your email, then choose Forgot password."
-                            return@SecondaryButton
+                            return@forgot
                         }
                         runAction {
                             manager.resetPassword(email)
@@ -390,7 +398,34 @@ private fun CloudOnboarding(
                             step = OnboardingStep.ResetPassword
                             message = "We sent a password reset code to your email."
                         }
+                    }) { Text("Forgot password?", color = DashboardTokens.Amber) }
+                    TextButton(enabled = !busy, onClick = { open(OnboardingStep.Welcome) }) {
+                        Text("Back", color = DashboardTokens.Muted)
                     }
+                }
+            }
+            OnboardingStep.Create -> {
+                CloudField(email, { email = it }, "Email", KeyboardType.Email)
+                CloudField(password, { password = it }, "Password", KeyboardType.Password, password = true)
+                PasswordHint()
+                PrimaryButton("Create account", Modifier.fillMaxWidth(), busy) {
+                    val manager = auth ?: return@PrimaryButton
+                    if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) {
+                        message = "Enter a valid email address."
+                        return@PrimaryButton
+                    }
+                    newAccountPasswordIssue(password)?.let { message = it; return@PrimaryButton }
+                    runAction {
+                        val result = manager.signUp(email.trim(), password)
+                        open(if (result.isSignUpComplete) OnboardingStep.Auth else OnboardingStep.Confirm)
+                        if (result.isSignUpComplete) message = "Account created. Sign in to continue."
+                    }
+                }
+                TextButton(enabled = !busy, onClick = { open(OnboardingStep.Auth) }) {
+                    Text("Already have an account? Sign in", color = DashboardTokens.Amber)
+                }
+                TextButton(enabled = !busy, onClick = { open(OnboardingStep.Welcome) }) {
+                    Text("Back", color = DashboardTokens.Muted)
                 }
             }
             OnboardingStep.Confirm -> {
@@ -400,22 +435,26 @@ private fun CloudOnboarding(
                     val manager = auth ?: return@PrimaryButton
                     runAction {
                         manager.confirmSignUp(email, confirmationCode)
-                        step = OnboardingStep.Auth
+                        open(OnboardingStep.Auth)
                         message = "Email verified. Sign in to continue."
                     }
+                }
+                TextButton(enabled = !busy, onClick = resend@{
+                    val manager = auth ?: return@resend
+                    runAction {
+                        manager.resendSignUpCode(email)
+                        message = "A new code was sent to your email."
+                    }
+                }) { Text("Resend code", color = DashboardTokens.Amber) }
+                TextButton(enabled = !busy, onClick = { open(OnboardingStep.Auth) }) {
+                    Text("Back to sign in", color = DashboardTokens.Muted)
                 }
             }
             OnboardingStep.ResetPassword -> {
                 Text(email, color = DashboardTokens.Muted, fontSize = 16.sp)
                 CloudField(confirmationCode, { confirmationCode = it }, "Reset code", KeyboardType.Number)
                 CloudField(password, { password = it }, "New password", KeyboardType.Password, password = true)
-                Text(
-                    "Use 12+ characters with uppercase, lowercase, a number, and a symbol.",
-                    color = DashboardTokens.Muted,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    modifier = Modifier.padding(bottom = 14.dp)
-                )
+                PasswordHint()
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     PrimaryButton("Save new password", Modifier.fillMaxWidth(), busy) {
                         val manager = auth ?: return@PrimaryButton
@@ -445,9 +484,9 @@ private fun CloudOnboarding(
                         if (serverRequestId == null) "Sending secure pairing request…" else "Pairing request sent",
                         color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
                     )
-                    Text("On the client phone, open Settings → Devices and approve this server.", color = DashboardTokens.Muted, fontSize = 15.sp, textAlign = TextAlign.Center)
+                    Text("On your client phone, open Settings → Connectivity to approve pairing.", color = DashboardTokens.Muted, fontSize = 15.sp, textAlign = TextAlign.Center)
                     SecondaryButton("Cancel", Modifier.fillMaxWidth(), disabled = false) {
-                        pairingCode = ""; serverRequestId = null; serverSecret = null; message = null; step = OnboardingStep.Auth
+                        pairingCode = ""; serverRequestId = null; serverSecret = null; open(OnboardingStep.Welcome)
                     }
                 }
             }
@@ -464,7 +503,7 @@ internal fun CloudSetupShell(
     compact: Boolean = false,
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(DashboardTokens.BackgroundDeep)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(DashboardTokens.BackgroundDeep).imePadding()) {
         val portrait = maxHeight > maxWidth
         if (portrait) {
             val allowScroll = !compact || maxHeight < 590.dp ||
@@ -476,16 +515,16 @@ internal fun CloudSetupShell(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                OnboardingHeader(title, subtitle, Modifier.fillMaxWidth().widthIn(max = if (compact) 480.dp else 560.dp).padding(horizontal = 6.dp),
-                    if (compact) 27 else 34, compact)
+                OnboardingHeader(title, subtitle, Modifier.fillMaxWidth().widthIn(max = 480.dp).padding(horizontal = 6.dp),
+                    if (compact) 27 else 31, compact)
                 Spacer(Modifier.height(if (compact) 14.dp else 24.dp))
-                OnboardingCard(Modifier.fillMaxWidth().widthIn(max = if (compact) 480.dp else 560.dp), busy, message, compact, content)
+                OnboardingCard(Modifier.fillMaxWidth().widthIn(max = 480.dp), busy, message, compact, content)
             }
         } else {
             val outer = if (maxWidth < 900.dp) 24.dp else 48.dp
             Row(Modifier.fillMaxSize().padding(outer), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                 OnboardingHeader(title, subtitle, Modifier.weight(.42f).fillMaxHeight().padding(22.dp), 36)
-                OnboardingCard(Modifier.weight(.58f).fillMaxHeight(), busy, message, compact, content)
+                OnboardingCard(Modifier.weight(.58f).fillMaxHeight().verticalScroll(rememberScrollState()), busy, message, compact, content)
             }
         }
     }
@@ -494,16 +533,15 @@ internal fun CloudSetupShell(
 @Composable
 private fun OnboardingHeader(title: String, subtitle: String, modifier: Modifier, titleSize: Int, compact: Boolean = false) {
     Column(modifier, verticalArrangement = Arrangement.Center) {
+        studio.junecity.greenhouse.ui.DashboardIconView(studio.junecity.greenhouse.ui.DashboardIcon.House,
+            DashboardTokens.Amber, Modifier.size(if (compact) 34.dp else 42.dp))
+        Spacer(Modifier.height(if (compact) 8.dp else 12.dp))
         Text(androidx.compose.ui.res.stringResource(studio.junecity.greenhouse.R.string.app_name), color = DashboardTokens.Amber, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(if (compact) 8.dp else 14.dp))
         Text(title, color = Color.White, fontSize = titleSize.sp, lineHeight = (titleSize + 4).sp, fontWeight = FontWeight.Black)
         if (subtitle.isNotBlank()) {
             Spacer(Modifier.height(if (compact) 8.dp else 14.dp))
             Text(subtitle, color = DashboardTokens.Muted, fontSize = 17.sp, lineHeight = 23.sp)
-        }
-        if (!compact) {
-            Spacer(Modifier.height(18.dp))
-            Text("Private • Encrypted • Easy pairing", color = DashboardTokens.Green, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -524,7 +562,7 @@ private fun OnboardingCard(
     ) {
         if (busy) CircularProgressIndicator(color = DashboardTokens.Amber, modifier = Modifier.size(34.dp))
         if (message != null) {
-            Text(message, color = DashboardTokens.Danger, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.padding(bottom = 12.dp))
+            Text(message, color = DashboardTokens.Amber, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.padding(bottom = 12.dp))
         }
         content()
     }
@@ -561,7 +599,7 @@ internal fun accountErrorMessage(error: Throwable): String {
         }
         .joinToString(" ")
     return when {
-        raw.contains("greenhouse_plan_required") -> "An additional greenhouse needs an active slot. Open Settings → General → Manage greenhouses."
+        raw.contains("greenhouse_plan_required") -> "An additional greenhouse needs an active slot. Open Settings → Greenhouses."
         raw.contains("greenhouse_already_has_server") -> "This greenhouse already has a server. Choose Replace Server to change phones."
         raw.contains("greenhouse_plan_conflict") || raw.contains("greenhouse_plan_changed") -> "The greenhouse plan changed. Refresh it and try again."
         raw.contains("release_unavailable") -> "This release is unavailable. Refresh the server details to check for the latest version."
@@ -579,7 +617,7 @@ internal fun accountErrorMessage(error: Throwable): String {
         raw.contains("password given is invalid", ignoreCase = true) ||
             raw.contains("password", ignoreCase = true) &&
             (raw.contains("policy", ignoreCase = true) || raw.contains("minimum", ignoreCase = true) || raw.contains("invalid", ignoreCase = true)) ->
-            "Use at least 12 characters with uppercase, lowercase, a number, and a symbol."
+            PASSWORD_HINT
         raw.contains("already exists", ignoreCase = true) || raw.contains("UsernameExists", ignoreCase = true) ->
             "An account already exists for this email. Sign in or use Forgot password."
         raw.contains("code", ignoreCase = true) &&
@@ -596,18 +634,25 @@ internal fun accountErrorMessage(error: Throwable): String {
     }
 }
 
-internal fun newAccountPasswordIssue(password: String): String? =
-    if (password.length < 12 || password.none(Char::isUpperCase) || password.none(Char::isLowerCase) ||
-        password.none(Char::isDigit) || password.none { !it.isLetterOrDigit() }) {
-        "Use at least 12 characters with uppercase, lowercase, a number, and a symbol."
-    } else null
+private const val PASSWORD_HINT = "Use at least 10 characters."
+
+internal fun newAccountPasswordIssue(password: String): String? = PASSWORD_HINT.takeIf { password.length < 10 }
+
+@Composable
+private fun PasswordHint() {
+    Text("Use 10 characters or more.", color = DashboardTokens.Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 14.dp))
+}
 
 @Composable
 internal fun CloudField(value: String, onValue: (String) -> Unit, label: String, keyboard: KeyboardType, password: Boolean = false) {
+    var revealed by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = value, onValueChange = onValue, label = { Text(label) }, singleLine = true,
+        trailingIcon = if (password) {
+            { TextButton(onClick = { revealed = !revealed }) { Text(if (revealed) "Hide" else "Show", color = DashboardTokens.Amber) } }
+        } else null,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
-        visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        visualTransformation = if (password && !revealed) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = Color.White, unfocusedTextColor = Color.White,
             focusedBorderColor = DashboardTokens.Amber, unfocusedBorderColor = DashboardTokens.PanelEdge,

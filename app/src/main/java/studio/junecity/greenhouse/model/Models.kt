@@ -17,9 +17,9 @@ data class SensorPosition(val xFeet:Double,val yFeet:Double,val heightFeet:Doubl
 data class NormalizedPosition(val x:Double,val y:Double)
 data class GreenhouseConfig(val id:String="main",val name:String="Main Greenhouse",val lengthFeet:Double=16.0,val widthFeet:Double=8.0,val heightFeet:Double?=null,val sensorPositions:Map<String,SensorPosition> = emptyMap(),val shape:GreenhouseShape=GreenhouseShape.Rectangle,val attachedLengthFeet:Double=16.0,val attachedWidthFeet:Double=8.0,val refreshMinutes:Int=1,val vertices:List<NormalizedPosition> = emptyList(),val attachedHeightFeet:Double?=null,val circulationFans:List<CirculationFan> = List(2) { CirculationFan() },val alertRules:AlertRules?=null,
     val billingHouseId: String? = null, val monitoringUntilEpochMs: Long? = null,
-    val scheduledPauseAtEpochMs: Long? = null, val awaitingPlanCheck: Boolean = false){
+    val scheduledPauseAtEpochMs: Long? = null, val awaitingPlanCheck: Boolean = false, val setupOnly: Boolean = false, val plantProfiles: PlantProfiles = PlantProfiles()){
     fun isMonitoring(nowMs: Long = System.currentTimeMillis()): Boolean =
-        monitoringUntilEpochMs?.let { nowMs < it } ?: true
+        !setupOnly && (monitoringUntilEpochMs?.let { nowMs < it } ?: true)
 
     val hasStem get() = shape == GreenhouseShape.TShape || shape == GreenhouseShape.LShape
     fun withPreset(preset: GreenhouseShape): GreenhouseConfig {
@@ -123,7 +123,7 @@ const val HISTORY_DAYS = 180
 const val DAY_MS = 86_400_000L
 
 data class HistoryReading(val sensorId:String,val sensorName:String,val temperatureF:Double,val humidityPercent:Double,val timestampEpochMs:Long, val lightLevel: String? = null)
-data class NotificationPreferences(val masterEnabled:Boolean=true,val popupsEnabled:Boolean=false,val soundEnabled:Boolean=false,val vibrationEnabled:Boolean=false,val repeatedAlerts:Boolean=false,val repeatMinutes:Int=30,val snoozedUntilEpochMs:Long=0,val temperatureAlerts:Boolean=true,val humidityAlerts:Boolean=true,val offlineAlerts:Boolean=true,val connectionAlerts:Boolean=false,val lowTemperatureF:Double=45.0,val highTemperatureF:Double=95.0,val lowHumidity:Double=30.0,val highHumidity:Double=85.0,val recoveryMargin:Double=2.0)
+data class NotificationPreferences(val masterEnabled:Boolean=true,val popupsEnabled:Boolean=false,val soundEnabled:Boolean=false,val vibrationEnabled:Boolean=false,val repeatedAlerts:Boolean=false,val repeatMinutes:Int=30,val snoozedUntilEpochMs:Long=0,val temperatureAlerts:Boolean=true,val humidityAlerts:Boolean=true,val offlineAlerts:Boolean=true,val connectionAlerts:Boolean=false,val lowTemperatureF:Double=45.0,val highTemperatureF:Double=95.0,val lowHumidity:Double=30.0,val highHumidity:Double=85.0,val recoveryMargin:Double=2.0,val temperatureTrendWarnings:Boolean=true)
 object DataSyncIntervals {
     val minutes = listOf(1, 5, 10, 15)
     fun normalize(value: Int): Int = minutes.minBy { kotlin.math.abs(it - value) }

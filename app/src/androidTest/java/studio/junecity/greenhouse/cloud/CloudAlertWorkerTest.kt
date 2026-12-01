@@ -259,6 +259,60 @@ class CloudAlertWorkerTest {
         assertEquals(setOf("cloud-rh"), ClientTemperatureAlarms.pendingAcknowledgements(context, owner))
     }
 
+    @Test fun trendSnapshotGroupsFreshSensorsAndClearsPausedSensorsWithoutAnAlarm() = runBlocking {
+        val now = System.currentTimeMillis()
+        val generation = now - 120_000
+        val device = JSONObject().put("id", "server").put("role", "GREENHOUSE_SERVER").put("tenantId", owner.tenantId)
+            .put("greenhouseId", owner.greenhouseId).put("createdAtEpochMs", generation).put("enrollmentEpochMs", generation)
+            .put("appVersionCode", 99).put("sensorTemperatureMode", true).put("sensorHumidityMode", true)
+        val departure = studio.junecity.greenhouse.data.TemperatureDeparture("roof", "Roof", now - 5_000,
+            64.0, 72.0, 76.0, 40.0, 4, true, 36, 55.0)
+        val membership = listOf(departure, departure.copy(sensorId = "bench", name = "Bench", minutesToLimit = null))
+        val health = JSONObject().put("network", "Wi-Fi").put("serverDeviceId", "server").put("appVersionCode", 99)
+            .put("temperatureTrend", GreenhouseTrend("Main Greenhouse", membership).toJson())
+        val backup = JSONObject().put("schema", 2).put("serverHealth", health)
+            .put("preferences", JSONObject().put("active", "main")
+                .put("greenhouses", JSONArray().put(JSONObject().put("id", "main")))
+                .put("notifications", JSONObject().put("lowT", 55).put("highT", 95)))
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val response = when (request.url.encodedPath) {
+                "/v1/devices" -> JSONObject().put("devices", JSONArray().put(device))
+                "/v1/greenhouses/house-a/backup" -> JSONObject().put("backup", backup)
+                else -> error("Unexpected fixture request")
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(response.toString().toResponseBody()).build()
+        }.build()
+        val gateway = AuthenticatedCloudGateway(CloudApiConfig("https://fixture.invalid", owner.deviceId),
+            { "fixture" }, client = http)
+        val inbox = AlertInbox(emptyList(), true, true, sensorTemperatureInbox = true, sensorHumidityInbox = true)
+        val key = "cloud/${owner.greenhouseId}/server/$generation"
+        suspend fun poll(at: Long, ids: List<String>) {
+            device.put("lastDataUploadEpochMs", at)
+            health.put("reportedAt", at)
+            backup.put("sensors", JSONArray().apply {
+                ids.forEach {
+                    put(JSONObject().put("id", it).put("greenhouseId", "main").put("online", true)
+                        .put("temperatureF", 64.0).put("humidityPercent", 80).put("updatedAtEpochMs", at))
+                }
+            })
+            val check = gateway.viewerReadingCheck(context, owner, inbox)
+            assertTrue(check.complete)
+            assertTrue(check.readings.isEmpty())
+        }
+
+        poll(now - 5_000, listOf("roof", "bench"))
+        assertEquals(setOf("roof", "bench"), TemperatureTrendNotices.read(context, key)?.stages?.keys)
+        val notice = notifications.activeNotifications.single { it.notification.channelId == "greenhouse_temperature_trend" }
+        assertEquals("Temperature approaching a limit", notice.notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE))
+        poll(now - 3_000, listOf("bench"))
+        assertEquals(setOf("bench"), TemperatureTrendNotices.read(context, key)?.stages?.keys)
+        poll(now - 1_000, emptyList())
+        assertNull(TemperatureTrendNotices.read(context, key))
+        assertTrue(ClientTemperatureAlarms.active(context, owner).isEmpty())
+    }
+
     @Test fun recoveryPollDeliversWithoutActivityAndRefusesAStaleOwnerResponse() = runBlocking {
         val alert = MonitoringAlert("alert-A", "house-a", MonitoringAlertType.CriticalTemperature,
             MonitoringAlertPriority.Critical, "Bench reached 30°F.", System.currentTimeMillis(), true, sensorId = "bench")

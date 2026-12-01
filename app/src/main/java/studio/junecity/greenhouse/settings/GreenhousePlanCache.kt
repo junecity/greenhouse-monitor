@@ -18,14 +18,16 @@ internal class GreenhousePlanCache(private val context: Context, private val own
     private val legacyKey = "legacy:$scope"
     private val snapshotKey = "plan:$scope"
 
+    fun pendingAddition(): Pair<String, String>? = store.getString("pending:$scope", null)?.let {
+        val saved = JSONArray(it)
+        saved.getString(0) to saved.getString(1)
+    }
+
     // A restarted purchase or network retry claims exactly the same physical greenhouse.
     fun pendingAddition(name: String): Pair<String, String> = synchronized(lock) {
-        val key = "pending:$scope"
-        val saved = store.getString(key, null)?.let(::JSONArray)
-        if (saved != null) saved.getString(0) to saved.getString(1)
-        else {
+        pendingAddition() ?: run {
             val id = UUID.randomUUID().toString()
-            check(store.edit().putString(key, JSONArray(listOf(id, name)).toString()).commit())
+            check(store.edit().putString("pending:$scope", JSONArray(listOf(id, name)).toString()).commit())
             id to name
         }
     }
@@ -33,6 +35,37 @@ internal class GreenhousePlanCache(private val context: Context, private val own
     fun completeAddition(id: String) = synchronized(lock) {
         val key = "pending:$scope"
         if (store.getString(key,null)?.let { JSONArray(it).getString(0) } == id) store.edit().remove(key).apply()
+    }
+
+    /** Activate the new local floor plan before the viewer opens the standalone data source. */
+    fun openNewStandaloneHouse(plan: GreenhousePlanState, id: String, setupName: String? = null) {
+        val name = if (setupName == null) plan.houses.single { it.id == id && it.active &&
+            it.serverGreenhouseId == null && it.hostingGreenhouseId == null }.name else {
+            require(plan.houses.none { it.id == id })
+            setupName
+        }
+        val secure = SecureSettingsStore(context)
+        checkNotNull(secure.withCurrentEnrollment(owner) {
+            require(owner.role == CloudDeviceRole.ViewerClient && !owner.isStandaloneClient() && owner.tenantId.isNotBlank())
+            val standalone = owner.copy(localSensors = true)
+            synchronized(lock) {
+                val existingOwner = store.getString("standaloneOwner", null)
+                check(existingOwner == null || existingOwner == ownerKey(owner))
+                check(store.edit().putString("standaloneOwner", ownerKey(owner)).commit())
+            }
+            val local = GreenhousePlanCache(context, standalone)
+            val layouts = AppPreferencesStore(context, "_standalone")
+            val previous = layouts.loadForMonitoring(standalone)
+            local.record(plan, authenticatedAs = owner)
+            val existing = previous.greenhouses.firstOrNull { local.canonicalId(it, plan) == id }
+                ?: previous.greenhouses.singleOrNull { !layouts.hasSavedSettings && it.id == "main" && it.awaitingPlanCheck }
+            val selected = existing?.copy(name = name, billingHouseId = id, setupOnly = setupName != null)
+                ?: GreenhouseConfig(id = id, name = name, billingHouseId = id, setupOnly = setupName != null)
+            val houses = if (existing == null) previous.greenhouses + selected else
+                previous.greenhouses.map { if (it.id == existing.id) selected else it }
+            layouts.restore(local.applyTo(previous.copy(greenhouses = houses, activeGreenhouseId = selected.id)))
+            secure.saveCloudEnrollment(standalone)
+        })
     }
 
     private val nameKey = "names:$scope"
@@ -89,6 +122,15 @@ internal class GreenhousePlanCache(private val context: Context, private val own
         runCatching { JSONObject(raw) }.getOrNull()
     }
 
+    /** The last verified paired house is a navigation destination even when the account cannot refresh. */
+    fun previousServerHouse(): Pair<String, String>? {
+        if (!owner.isStandaloneClient() || owner.greenhouseId.isBlank()) return null
+        val paired = GreenhousePlanCache(context, owner.copy(localSensors = false)).projection() ?: return null
+        val id = paired.optString("serverMain").takeIf { it.isNotBlank() } ?: return null
+        val name = paired.optJSONObject("names")?.optString(id)?.takeIf { it.isNotBlank() } ?: return null
+        return id to name
+    }
+
     fun canonicalId(house: GreenhouseConfig, plan: GreenhousePlanState?): String {
         house.billingHouseId?.let { return it }
         if (house.id != "main") return house.id
@@ -100,12 +142,31 @@ internal class GreenhousePlanCache(private val context: Context, private val own
     fun isLocalLegacy(house: GreenhouseConfig): Boolean =
         house.billingHouseId == null && house.id in store.getStringSet(legacyKey, emptySet()).orEmpty()
 
+    fun waitingViewerPreferences(): AppPreferences {
+        val blank = AppPreferences(cameraMode = studio.junecity.greenhouse.model.CameraMode.ViewerClient)
+        val verified = projection() ?: return blank
+        val root = verified.optString("serverMain")
+        val id = store.getString("viewing:$scope", null) ?: root
+        val name = verified.optJSONObject("names")?.optString(id)?.takeIf { it.isNotBlank() } ?: return blank
+        val house = GreenhouseConfig(id = if (id == root) "main" else id, name = name, billingHouseId = id)
+        return applyTo(blank.copy(greenhouses = listOf(house), activeGreenhouseId = house.id))
+    }
+
+    fun selectViewerHouse(houseId: String) {
+        require(owner.role == CloudDeviceRole.ViewerClient && !owner.isStandaloneClient())
+        store.edit().putString("viewing:$scope", houseId).apply()
+    }
+
     fun applyTo(prefs: AppPreferences): AppPreferences {
         val snapshot = projection()
         val entries = snapshot?.optJSONObject("houses")
+        val names = snapshot?.optJSONObject("names")
+        val pendingNames = store.getString(nameKey, null)?.let(::JSONObject)
         val pauses = snapshot?.optJSONObject("pauses")
         val seen = mutableSetOf<String>()
-        return prefs.copy(greenhouses = prefs.greenhouses.map { house ->
+        val selected = store.getString("viewing:$scope", null)
+        val active = selected?.let { key -> prefs.greenhouses.firstOrNull { canonicalId(it, null) == key } }
+        return prefs.copy(activeGreenhouseId = active?.id ?: prefs.activeGreenhouseId, greenhouses = prefs.greenhouses.map { house ->
             val id = canonicalId(house, null)
             // A copied or imported alias cannot cover two separate local layouts.
             val duplicate = !seen.add(id)
@@ -120,8 +181,11 @@ internal class GreenhousePlanCache(private val context: Context, private val own
                 else -> 0L
             }
             house.copy(
+                name = pendingNames?.optString(id)?.takeIf { it.isNotBlank() }
+                    ?: names?.optString(id)?.takeIf { it.isNotBlank() } ?: house.name,
                 billingHouseId = house.billingHouseId ?: id.takeIf { owner.isStandaloneClient() && entries?.has(id) == true },
                 monitoringUntilEpochMs = deadline,
+                setupOnly = house.setupOnly && !(entries?.has(id) == true && (deadline == null || deadline > System.currentTimeMillis())),
                 awaitingPlanCheck = owner.isStandaloneClient() && entries?.has(id) != true && deadline == 0L && house.billingHouseId == null,
                 scheduledPauseAtEpochMs = pauses?.optLong(id)?.takeIf { it > 0 }
             )
@@ -161,6 +225,7 @@ internal class GreenhousePlanCache(private val context: Context, private val own
                 // An account removal wins over legacy access on an older collecting installation.
                 previous?.optJSONObject("houses")?.keys()?.forEach { houses.put(it, 0L) }
                 val pauses = JSONObject()
+                val names = JSONObject()
                 plan.houses.forEach { house ->
                     val fromThisSource = if (owner.isStandaloneClient())
                         house.hostingGreenhouseId == null && (house.serverGreenhouseId == null || house.serverGreenhouseId != house.id)
@@ -174,10 +239,11 @@ internal class GreenhousePlanCache(private val context: Context, private val own
                         else -> plan.paidThroughEpochMs
                     }
                     houses.put(house.id, end)
+                    if (fromThisSource) names.put(house.id, house.name)
                     if (fromThisSource && house.active && house.pauseAtEpochMs > 0) pauses.put(house.id, house.pauseAtEpochMs)
                 }
                 val main = plan.houses.firstOrNull { it.serverGreenhouseId == owner.greenhouseId && owner.greenhouseId.isNotBlank() }
-                val snapshot = JSONObject().put("houses", houses).put("revision", plan.revision).put("serverMain", main?.id).put("pauses",pauses)
+                val snapshot = JSONObject().put("houses", houses).put("revision", plan.revision).put("serverMain", main?.id).put("pauses",pauses).put("names", names)
                 store.edit().putString(snapshotKey, snapshot.toString()).apply()
             }
         }

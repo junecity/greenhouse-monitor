@@ -106,6 +106,7 @@ class SecureSettingsStore(private val context: Context) {
         if (sourceChanged)
             context.getSharedPreferences("widget_sync", 0).edit().clear().apply()
         val ownerChanged = previous?.tenantId != value.tenantId || previous.deviceId != value.deviceId || previous.role != value.role
+        if (ownerChanged) studio.junecity.greenhouse.cloud.PlantWarnings.forget(context)
         if (ownerChanged)
             GreenhousePlanWorker.clearNotices(context)
         val updateLockScreen = sourceChanged && LockScreenClimate.configured(context)
@@ -115,6 +116,8 @@ class SecureSettingsStore(private val context: Context) {
         if (cloudDeviceId() != value.deviceId) saveEncrypted("cloud_device_id", value.deviceId)
         saveEncrypted("cloud_enrollment", value.toJson())
         prefs.edit().remove("last_logout_source").apply()
+        if (ownerChanged || previous.localSensors != value.localSensors)
+            studio.junecity.greenhouse.cloud.TemperatureTrendNotices.forget(context)
         ClientTemperatureAlarms.forgetIfOwnerChanged(context, previous, value)
         if (updateLockScreen) ClimateWidget.lockScreenChanged(context)
         ClimateWidget.changed(context)
@@ -161,6 +164,8 @@ class SecureSettingsStore(private val context: Context) {
             ClimateWidget.lockScreenChanged(context)
         }
         ClientTemperatureAlarms.forget(context)
+        studio.junecity.greenhouse.cloud.PlantWarnings.forget(context)
+        studio.junecity.greenhouse.cloud.TemperatureTrendNotices.forget(context)
         GreenhousePlanWorker.clearNotices(context)
         context.getSharedPreferences("widget_sync", 0).edit().clear().apply()
         ClimateWidget.changed(context)

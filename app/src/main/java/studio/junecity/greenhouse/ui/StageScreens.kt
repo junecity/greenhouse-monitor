@@ -1,8 +1,8 @@
 package studio.junecity.greenhouse.ui
 
 import studio.junecity.greenhouse.BuildConfig
-import android.Manifest
 import kotlinx.coroutines.launch
+import android.Manifest
 import android.content.pm.PackageManager
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -74,7 +74,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
-@Composable fun StageScreen(state:GreenhouseUiState,status:DeviceStatus,now:LocalDateTime,onNavigate:(AppScreen)->Unit,onMetric:(Metric)->Unit,onRefresh:()->Unit,onSaveKey:(String)->Unit,onMoveSensor:(String,Double,Double)->Unit,onAssignZone:(String,String)->Unit,onSaveZip:(String)->Unit,onRefreshWeather:()->Unit,onUpdateGreenhouse:(String,Double,Double)->Unit,onUpdatePreferences:((AppPreferences)->AppPreferences)->Unit,modifier:Modifier=Modifier,openSensors:Boolean=false,onRestored:()->Unit={},onVolume:()->Unit={},onHistoryDay:suspend (Long)->List<HistoryReading> = { emptyList() },onSensorsChanged:()->Unit={}){ApprovedFrame(state.screen,status,now,onNavigate,modifier,state=state){d,t->val stageText:(Float)->androidx.compose.ui.unit.TextUnit={value->t(value*.72f)};when(state.screen){AppScreen.Zones->ZonesContent(state,d,stageText,onMetric,onMoveSensor,onVolume);AppScreen.History->HistoryContent(state,d,stageText,onMetric,onHistoryDay);AppScreen.Cameras->CameraContent(state,d,stageText){quality->onUpdatePreferences{it.copy(cameraStreamQuality=quality)}};AppScreen.Settings->SettingsContent(state,d,t,onRefresh,onSaveKey,onAssignZone,onSaveZip,onRefreshWeather,onUpdateGreenhouse,onUpdatePreferences,openSensors,onRestored,onSensorsChanged);else->Unit}}}
+@Composable fun StageScreen(state:GreenhouseUiState,status:DeviceStatus,now:LocalDateTime,onNavigate:(AppScreen)->Unit,onMetric:(Metric)->Unit,onRefresh:()->Unit,onSaveKey:(String)->Unit,onMoveSensor:(String,Double,Double)->Unit,onAssignZone:(String,String)->Unit,onSaveZip:(String)->Unit,onRefreshWeather:()->Unit,onUpdateGreenhouse:(String,Double,Double)->Unit,onUpdatePreferences:((AppPreferences)->AppPreferences)->Unit,modifier:Modifier=Modifier,openSensors:Boolean=false,onRestored:()->Unit={},onVolume:()->Unit={},onHistoryDay:suspend (Long)->List<HistoryReading> = { emptyList() },onSensorsChanged:()->Unit={}){ApprovedFrame(state.screen,status,now,onNavigate,modifier,state=state){d,t->val stageText:(Float)->androidx.compose.ui.unit.TextUnit={value->t(value*.72f)};when(state.screen){AppScreen.Zones->ZonesContent(state,d,stageText,onMetric,onMoveSensor,onVolume,onUpdatePreferences);AppScreen.History->HistoryContent(state,d,stageText,onMetric,onHistoryDay);AppScreen.Cameras->CameraContent(state,d,stageText){quality->onUpdatePreferences{it.copy(cameraStreamQuality=quality)}};AppScreen.Settings->SettingsContent(state,d,t,onRefresh,onSaveKey,onAssignZone,onSaveZip,onRefreshWeather,onUpdateGreenhouse,onUpdatePreferences,openSensors,onRestored,onSensorsChanged) { onNavigate(AppScreen.Dashboard) };else->Unit}}}
 
 @Composable private fun MetricControls(active: Metric?, d: (Float)->androidx.compose.ui.unit.Dp,
     t: (Float)->androidx.compose.ui.unit.TextUnit, onMetric: (Metric)->Unit, onElectricity: (() -> Unit)? = null) {
@@ -102,7 +102,17 @@ import kotlin.math.roundToInt
     }
 }
 
-@Composable private fun ZonesContent(state:GreenhouseUiState,d:(Float)->androidx.compose.ui.unit.Dp,t:(Float)->androidx.compose.ui.unit.TextUnit,onMetric:(Metric)->Unit,onMove:(String,Double,Double)->Unit,onVolume:()->Unit){var insight by remember { mutableStateOf<Insight?>(null) };insight?.let { InsightsDialog(it,state,d,t){insight=null} };val g=state.preferences.activeGreenhouse;val fresh=state.sensors.filter{it.greenhouseId==g.id&&it.isFresh()};val samples=SpatialInterpolator.samples(fresh,g,state.metric);val center=SpatialInterpolator.center(samples,g);val shapeLabel=g.areaLabel();val editable=state.standalone || state.preferences.cameraMode!=CameraMode.ViewerClient;Column(Modifier.fillMaxSize()){Row(Modifier.height(d(74f)),horizontalArrangement=Arrangement.spacedBy(d(18f))){NeonPanel(Modifier.weight(.30f).fillMaxHeight()){Row(Modifier.fillMaxSize().padding(horizontal=d(25f)),verticalAlignment=Alignment.CenterVertically){DashboardIconView(DashboardIcon.HeatMap,Color.White,Modifier.size(d(30f)));Spacer(Modifier.width(d(20f)));Text("${g.name} · $shapeLabel",color=Color.White,fontSize=t(18f),fontWeight=FontWeight.Bold)}};Box(Modifier.weight(.70f)){MetricControls(state.metric,d,t,onMetric)}};Spacer(Modifier.height(d(14f)));Row(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(d(14f))){Column(Modifier.weight(.18f).fillMaxHeight(),verticalArrangement=Arrangement.spacedBy(d(12f))){ZoneStat("Avg Temp",formatTemp(SpatialInterpolator.greenhouseAverage(fresh,g,Metric.Temperature)),DashboardIcon.Thermometer,Color.White,d,t,Modifier.weight(1f));ZoneStat("Avg Humidity",formatHumidity(SpatialInterpolator.greenhouseAverage(fresh,g,Metric.Humidity)),DashboardIcon.Droplet,DashboardTokens.Blue,d,t,Modifier.weight(1f));ZoneStat("Sensors","${fresh.size} Online",DashboardIcon.Wifi,DashboardTokens.Green,d,t,Modifier.weight(1f))};NeonPanel(Modifier.weight(.51f).fillMaxHeight()){Column(Modifier.fillMaxSize().padding(d(18f))){Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(if(editable) "Zone Heat Map" else "Zone Heat Map · Server layout",color=Color.White,fontSize=t(23f),fontWeight=FontWeight.Bold);Text("Center ${formatMetric(center,state.metric)}  ·  ${g.dimensionsLabel()} footprint",color=Color.White,fontSize=t(15f),fontWeight=FontWeight.Bold)};Spacer(Modifier.height(d(10f)));HeatMap(samples,state.metric,g,fresh,d,t,onMove,Modifier.weight(1f).fillMaxWidth(),editable=editable,showFans=true)}};NeonPanel(Modifier.weight(.31f).fillMaxHeight()){Column(Modifier.fillMaxSize().padding(7.dp)) {
+@Composable private fun ZonesContent(state:GreenhouseUiState,d:(Float)->androidx.compose.ui.unit.Dp,t:(Float)->androidx.compose.ui.unit.TextUnit,onMetric:(Metric)->Unit,onMove:(String,Double,Double)->Unit,onVolume:()->Unit,onPrefs:((AppPreferences)->AppPreferences)->Unit){
+    var plantEditor by remember { mutableStateOf(false) }
+    if (plantEditor) androidx.compose.ui.window.Dialog(onDismissRequest = { plantEditor = false }) {
+        Surface(color=DashboardTokens.PanelRaised, shape=RoundedCornerShape(16.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
+                PlantPresetSettings(state, onPrefs) { plantEditor = false }
+            }
+        }
+    }
+    var insight by remember { mutableStateOf<Insight?>(null) };insight?.let { InsightsDialog(it,state,d,t){insight=null} };val g=state.preferences.activeGreenhouse;val fresh=state.sensors.filter{it.greenhouseId==g.id&&it.isFresh()};val samples=SpatialInterpolator.samples(fresh,g,state.metric);val center=SpatialInterpolator.center(samples,g);val shapeLabel=g.areaLabel();val editable=state.standalone || state.preferences.cameraMode!=CameraMode.ViewerClient;Column(Modifier.fillMaxSize()){Row(Modifier.height(d(74f)),horizontalArrangement=Arrangement.spacedBy(d(18f))){NeonPanel(Modifier.weight(.30f).fillMaxHeight()){Row(Modifier.fillMaxSize().padding(horizontal=d(25f)),verticalAlignment=Alignment.CenterVertically){DashboardIconView(DashboardIcon.HeatMap,Color.White,Modifier.size(d(30f)));Spacer(Modifier.width(d(20f)));Text("${g.name} · $shapeLabel",color=Color.White,fontSize=t(18f),fontWeight=FontWeight.Bold)}};Box(Modifier.weight(.70f)){MetricControls(state.metric,d,t,onMetric)}};Spacer(Modifier.height(d(14f)));Row(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(d(14f))){Column(Modifier.weight(.18f).fillMaxHeight(),verticalArrangement=Arrangement.spacedBy(d(12f))){ZoneStat("Avg Temp",formatTemp(SpatialInterpolator.greenhouseAverage(fresh,g,Metric.Temperature)),DashboardIcon.Thermometer,Color.White,d,t,Modifier.weight(1f));ZoneStat("Avg Humidity",formatHumidity(SpatialInterpolator.greenhouseAverage(fresh,g,Metric.Humidity)),DashboardIcon.Droplet,DashboardTokens.Blue,d,t,Modifier.weight(1f));ZoneStat("Sensors","${fresh.size} Online",DashboardIcon.Wifi,DashboardTokens.Green,d,t,Modifier.weight(1f))};NeonPanel(Modifier.weight(.51f).fillMaxHeight()){Column(Modifier.fillMaxSize().padding(d(18f))){Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(if(editable) "Zone Heat Map" else "Zone Heat Map · Server layout",color=Color.White,fontSize=t(23f),fontWeight=FontWeight.Bold);Text("Center ${formatMetric(center,state.metric)}  ·  ${g.dimensionsLabel()} footprint",color=Color.White,fontSize=t(15f),fontWeight=FontWeight.Bold)};Spacer(Modifier.height(d(10f)));HeatMap(samples,state.metric,g,fresh,d,t,onMove,Modifier.weight(1f).fillMaxWidth(),editable=editable,showFans=true)}};NeonPanel(Modifier.weight(.31f).fillMaxHeight()){Column(Modifier.fillMaxSize().padding(7.dp)) {
+    PanelAction("Plant presets",Modifier.fillMaxWidth()) { plantEditor=true }
     ZoneTools(onVolume, { insight = Insight.Compare }, { insight = Insight.Replay })
     if (fresh.isEmpty()) Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
         Text("No fresh sensor readings",color=DashboardTokens.Muted,fontSize=t(16f))
@@ -320,7 +330,7 @@ import kotlin.math.roundToInt
 @Composable internal fun CameraMessage(title:String,body:String,d:(Float)->androidx.compose.ui.unit.Dp,t:(Float)->androidx.compose.ui.unit.TextUnit,onClick:(()->Unit)?=null){Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Column(horizontalAlignment=Alignment.CenterHorizontally){DashboardIconView(DashboardIcon.Camera,Color.White,Modifier.size(d(72f)));Text(title,color=Color.White,fontSize=t(22f),fontWeight=FontWeight.Bold);Text(body,color=DashboardTokens.Muted,fontSize=t(14f),textAlign=TextAlign.Center,modifier=Modifier.padding(d(12f)));if(onClick!=null)ActionButton("Allow Camera",d,t,onClick)}}}
 @Composable internal fun CameraControls(active:Int,d:(Float)->androidx.compose.ui.unit.Dp,t:(Float)->androidx.compose.ui.unit.TextUnit,onSelect:(Int)->Unit){val tabs=listOf(Triple("Live View",DashboardIcon.Video,0),Triple("Playback",DashboardIcon.Play,1),Triple("Timelapse",DashboardIcon.Calendar,2),Triple("Settings",DashboardIcon.Settings,3));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(d(16f))){tabs.forEach{(label,icon,i)->val selected=i==active;Row(Modifier.weight(1f).height(d(72f)).background(if(selected)DashboardTokens.Amber else Color(0x90001317),RoundedCornerShape(d(28f))).border(d(2f),if(selected)DashboardTokens.AmberBright else DashboardTokens.PanelEdge,RoundedCornerShape(d(28f))).clickable{onSelect(i)},horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){DashboardIconView(icon,if(selected)DashboardTokens.Background else Color.White,Modifier.size(d(27f)));Spacer(Modifier.width(d(10f)));Text(label,color=if(selected)DashboardTokens.Background else Color.White,fontSize=t(18f),fontWeight=FontWeight.Bold)}}}}
 
-private enum class SettingsCategory(val icon:DashboardIcon){General(DashboardIcon.Sliders),Energy(DashboardIcon.Flame),Connectivity(DashboardIcon.Wifi),Camera(DashboardIcon.Camera),Alerts(DashboardIcon.Bell),Devices(DashboardIcon.Signal),Display(DashboardIcon.Resize),Backup(DashboardIcon.Download),}
+private enum class SettingsCategory(val icon:DashboardIcon,val label:String?=null){General(DashboardIcon.Sliders),Greenhouses(DashboardIcon.House),Energy(DashboardIcon.Flame),Connectivity(DashboardIcon.Wifi),Camera(DashboardIcon.Camera),Alerts(DashboardIcon.Bell),Devices(DashboardIcon.Signal),Shop(DashboardIcon.Thermometer,"Sensor shop"),Display(DashboardIcon.Resize),Backup(DashboardIcon.Download),}
 @Composable private fun visibleCategories(state:GreenhouseUiState):List<SettingsCategory>{
     val context=LocalContext.current
     val role=remember(state.standalone,state.preferences.cameraMode){SecureSettingsStore(context).cloudEnrollment()?.role}
@@ -336,23 +346,26 @@ private enum class SettingsCategory(val icon:DashboardIcon){General(DashboardIco
     }
 }
 
-@Composable private fun SettingsContent(state:GreenhouseUiState,d:(Float)->androidx.compose.ui.unit.Dp,t:(Float)->androidx.compose.ui.unit.TextUnit,onRefresh:()->Unit,onSaveKey:(String)->Unit,onAssignZone:(String,String)->Unit,onSaveZip:(String)->Unit,onWeather:()->Unit,onUpdateGreenhouse:(String,Double,Double)->Unit,onUpdatePreferences:((AppPreferences)->AppPreferences)->Unit,openSensors:Boolean=false,onRestored:()->Unit,onSensorsChanged:()->Unit){
+@Composable private fun SettingsContent(state:GreenhouseUiState,d:(Float)->androidx.compose.ui.unit.Dp,t:(Float)->androidx.compose.ui.unit.TextUnit,onRefresh:()->Unit,onSaveKey:(String)->Unit,onAssignZone:(String,String)->Unit,onSaveZip:(String)->Unit,onWeather:()->Unit,onUpdateGreenhouse:(String,Double,Double)->Unit,onUpdatePreferences:((AppPreferences)->AppPreferences)->Unit,openSensors:Boolean=false,onRestored:()->Unit,onSensorsChanged:()->Unit,onOpenDashboard:()->Unit){
     var category by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf(if(openSensors || (state.standalone && state.sensors.isEmpty() && state.preferences.activeGreenhouse.isMonitoring())) SettingsCategory.Devices else SettingsCategory.General)}
+    androidx.activity.compose.BackHandler(enabled = category == SettingsCategory.Greenhouses) {
+        category = SettingsCategory.General
+    }
     BoxWithConstraints(Modifier.fillMaxSize()){
         val portrait=maxHeight>maxWidth
         if(portrait){
             Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(d(10f))){
                 SettingsMenuBar(category,visibleCategories(state),d,t){category=it}
-                NeonPanel(Modifier.fillMaxWidth().weight(1f)){SettingsDetail(category,state,d,t,onRefresh,onSaveKey,onAssignZone,onSaveZip,onWeather,onUpdateGreenhouse,onUpdatePreferences,onRestored,onSensorsChanged)}
+                NeonPanel(Modifier.fillMaxWidth().weight(1f)){SettingsDetail(category,state,d,t,onRefresh,onSaveKey,onAssignZone,onSaveZip,onWeather,onUpdateGreenhouse,onUpdatePreferences,onRestored,onSensorsChanged,onOpenDashboard)}
             }
         }else{
             Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(d(18f))){
                 NeonPanel(Modifier.weight(.23f).fillMaxHeight()){
-                    Column(Modifier.padding(d(12f)),verticalArrangement=Arrangement.spacedBy(d(7f))){
-                        visibleCategories(state).forEach{c->SettingsCategoryButton(c,c==category,false,d,t,Modifier.fillMaxWidth().weight(1f)){category=c}}
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(d(12f)),verticalArrangement=Arrangement.spacedBy(d(7f))){
+                        visibleCategories(state).forEach{c->SettingsCategoryButton(c,c==category,false,d,t,Modifier.fillMaxWidth()){category=c}}
                     }
                 }
-                NeonPanel(Modifier.weight(.77f).fillMaxHeight()){SettingsDetail(category,state,d,t,onRefresh,onSaveKey,onAssignZone,onSaveZip,onWeather,onUpdateGreenhouse,onUpdatePreferences,onRestored,onSensorsChanged)}
+                NeonPanel(Modifier.weight(.77f).fillMaxHeight()){SettingsDetail(category,state,d,t,onRefresh,onSaveKey,onAssignZone,onSaveZip,onWeather,onUpdateGreenhouse,onUpdatePreferences,onRestored,onSensorsChanged,onOpenDashboard)}
             }
         }
     }
@@ -373,7 +386,7 @@ private enum class SettingsCategory(val icon:DashboardIcon){General(DashboardIco
             DashboardIconView(selected.icon,Color.White,Modifier.size(d(22f)))
             Spacer(Modifier.width(d(9f)))
             Column(Modifier.weight(1f)){
-                Text(selected.name,color=Color.White,fontSize=t(16f),fontWeight=FontWeight.ExtraBold,maxLines=1)
+                Text(selected.label ?: selected.name,color=Color.White,fontSize=t(16f),fontWeight=FontWeight.ExtraBold,maxLines=1)
 
             }
 
@@ -386,7 +399,7 @@ private enum class SettingsCategory(val icon:DashboardIcon){General(DashboardIco
             categories.forEach{category->
                 val active=category==selected
                 DropdownMenuItem(
-                    text={Text(category.name,fontSize=t(15f),fontWeight=FontWeight.ExtraBold)},
+                    text={Text(category.label ?: category.name,fontSize=t(15f),fontWeight=FontWeight.ExtraBold)},
                     leadingIcon={DashboardIconView(category.icon,if(active)DashboardTokens.Background else Color.White,Modifier.size(d(22f)))},
                     onClick={onSelect(category);expanded=false},
                     modifier=Modifier.background(if(active)DashboardTokens.Amber else DashboardTokens.PanelRaised),
@@ -410,24 +423,54 @@ private enum class SettingsCategory(val icon:DashboardIcon){General(DashboardIco
     Row(modifier.heightIn(min=d(48f)).widthIn(min=if(compact)d(118f) else d(0f)).background(if(selected)DashboardTokens.Amber else DashboardTokens.PanelRaised,RoundedCornerShape(d(16f))).border(d(1f),if(selected)DashboardTokens.AmberBright else DashboardTokens.PanelEdge,RoundedCornerShape(d(16f))).clickable(onClick=onClick).padding(horizontal=d(14f)),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
         DashboardIconView(category.icon,if(selected)DashboardTokens.Background else Color.White,Modifier.size(d(21f)))
         Spacer(Modifier.width(d(8f)))
-        Text(category.name,color=if(selected)DashboardTokens.Background else Color.White,fontSize=t(if(compact)13f else 17f),fontWeight=FontWeight.ExtraBold,maxLines=1)
+        Text(category.label ?: category.name,color=if(selected)DashboardTokens.Background else Color.White,fontSize=t(if(compact)13f else 17f),fontWeight=FontWeight.ExtraBold,maxLines=1)
     }
 }
 
-@Composable private fun SettingsDetail(category:SettingsCategory,state:GreenhouseUiState,d:(Float)->androidx.compose.ui.unit.Dp,t:(Float)->androidx.compose.ui.unit.TextUnit,onRefresh:()->Unit,onSaveKey:(String)->Unit,onAssignZone:(String,String)->Unit,onSaveZip:(String)->Unit,onWeather:()->Unit,onUpdateGreenhouse:(String,Double,Double)->Unit,onUpdatePreferences:((AppPreferences)->AppPreferences)->Unit,onRestored:()->Unit,onSensorsChanged:()->Unit){
+@Composable private fun SettingsDetail(category:SettingsCategory,state:GreenhouseUiState,d:(Float)->androidx.compose.ui.unit.Dp,t:(Float)->androidx.compose.ui.unit.TextUnit,onRefresh:()->Unit,onSaveKey:(String)->Unit,onAssignZone:(String,String)->Unit,onSaveZip:(String)->Unit,onWeather:()->Unit,onUpdateGreenhouse:(String,Double,Double)->Unit,onUpdatePreferences:((AppPreferences)->AppPreferences)->Unit,onRestored:()->Unit,onSensorsChanged:()->Unit,onOpenDashboard:()->Unit){
     when(category){
         SettingsCategory.General -> Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().weight(1f)) {
-                GeneralSettings(state,d,t,onSaveZip,onWeather,onUpdateGreenhouse,onUpdatePreferences)
+                GeneralSettings(state,d,t,onSaveZip,onWeather,onUpdatePreferences)
             }
-            Text(
-                text = "junecity.studio  ·  v${BuildConfig.VERSION_NAME}",
-                modifier = Modifier.align(Alignment.End).padding(end = 16.dp, bottom = 8.dp),
-                color = DashboardTokens.Muted.copy(alpha = .78f),
-                fontSize = 12.sp,
-                lineHeight = 16.sp
-            )
+            var news by remember { mutableStateOf(false) }
+            if (news) androidx.compose.material3.AlertDialog(onDismissRequest = { news = false },
+                containerColor = DashboardTokens.PanelRaised,
+                title = { Text("What’s new", color = Color.White) },
+                text = { Text("Open Settings → Greenhouses to add or rename a greenhouse. To switch while monitoring, tap the greenhouse name on the dashboard.", color = DashboardTokens.White) },
+                confirmButton = { PanelAction("Done") { news = false } })
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                PanelAction("What’s new") { news = true }
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = "junecity.studio  ·  v${BuildConfig.VERSION_NAME}",
+                    modifier = Modifier.padding(end = 4.dp, bottom = 4.dp),
+                    color = DashboardTokens.Muted.copy(alpha = .78f),
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp
+                )
+            }
         }
+        SettingsCategory.Greenhouses -> {
+            val owner = SecureSettingsStore(LocalContext.current).cloudEnrollment()
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(d(20f)),
+                verticalArrangement = Arrangement.spacedBy(d(12f))
+            ) {
+                var presets by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                if (presets) {
+                    PlantPresetSettings(state,onUpdatePreferences) { presets=false }
+                    return@Column
+                }
+                Text("Your greenhouses", color = Color.White, fontSize = t(25f), fontWeight = FontWeight.Bold)
+                PanelAction("Plant presets · ${state.preferences.activeGreenhouse.name}", Modifier.fillMaxWidth()) { presets=true }
+                GreenhouseManager(state.preferences, state.sensors,
+                    editable = owner?.role != CloudDeviceRole.ViewerClient || state.standalone,
+                    onPrefs = onUpdatePreferences, onSelect = onOpenDashboard, onCreated = onOpenDashboard,
+                    owner = owner)
+            }
+        }
+        SettingsCategory.Shop -> SensorShop()
         SettingsCategory.Connectivity->ConnectivitySettings(state,d,t,onRefresh,onSaveKey)
         SettingsCategory.Camera->CameraRoleSettings(state,d,t,onUpdatePreferences)
         SettingsCategory.Alerts->AlertSettings(state,onUpdatePreferences)
@@ -508,13 +551,12 @@ private enum class SettingsCategory(val icon:DashboardIcon){General(DashboardIco
 }
 
 @Composable private fun CameraRoleCard(title:String,body:String,icon:DashboardIcon,selected:Boolean,d:(Float)->androidx.compose.ui.unit.Dp,t:(Float)->androidx.compose.ui.unit.TextUnit,modifier:Modifier,onClick:()->Unit){Column(modifier.height(d(180f)).clip(RoundedCornerShape(d(22f))).background(if(selected)DashboardTokens.Amber.copy(alpha=.16f) else DashboardTokens.PanelRaised).border(d(2f),if(selected)DashboardTokens.Amber else DashboardTokens.PanelEdge,RoundedCornerShape(d(22f))).clickable(onClick=onClick).padding(d(18f))){DashboardIconView(icon,if(selected)DashboardTokens.Amber else DashboardTokens.Muted,Modifier.size(d(36f)));Text(title,color=Color.White,fontSize=t(19f),fontWeight=FontWeight.ExtraBold,modifier=Modifier.padding(top=d(10f)));Text(body,color=DashboardTokens.Muted,fontSize=t(12f),modifier=Modifier.padding(top=d(7f)))}}
-@Composable private fun GeneralSettings(state:GreenhouseUiState,d:(Float)->androidx.compose.ui.unit.Dp,t:(Float)->androidx.compose.ui.unit.TextUnit,onSaveZip:(String)->Unit,onWeather:()->Unit,onGreenhouse:(String,Double,Double)->Unit,onPrefs:((AppPreferences)->AppPreferences)->Unit){
+@Composable private fun GeneralSettings(state:GreenhouseUiState,d:(Float)->androidx.compose.ui.unit.Dp,t:(Float)->androidx.compose.ui.unit.TextUnit,onSaveZip:(String)->Unit,onWeather:()->Unit,onPrefs:((AppPreferences)->AppPreferences)->Unit){
     val context=LocalContext.current
     val viewer=remember(context){SecureSettingsStore(context).cloudEnrollment()?.role==CloudDeviceRole.ViewerClient}
     val g=state.preferences.activeGreenhouse
     var zip by remember(state.preferences.zipCode){mutableStateOf(state.preferences.zipCode)}
     var layoutExpanded by remember(g.id){mutableStateOf(false)}
-    var greenhouseManagerExpanded by remember{mutableStateOf(!g.isMonitoring() || g.scheduledPauseAtEpochMs != null)}
     val editable=!viewer || state.standalone
     if (layoutExpanded && editable) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(d(20f)),
@@ -544,19 +586,44 @@ private enum class SettingsCategory(val icon:DashboardIcon){General(DashboardIco
         return
     }
     LazyColumn(Modifier.fillMaxSize().padding(d(20f)),verticalArrangement=Arrangement.spacedBy(d(12f))){
-        item{Text(g.name,color=Color.White,fontSize=t(27f),fontWeight=FontWeight.ExtraBold)}
-        if (greenhouseManagerExpanded) item {
-            SettingsRow("Greenhouses") {
-                GreenhouseManager(state.preferences, state.sensors, editable, onPrefs,
-                    onSelect = { greenhouseManagerExpanded = false },
-                    onCreated = { greenhouseManagerExpanded = false; layoutExpanded = true })
+        item {
+            Text(g.name, color = Color.White, fontSize = t(27f), fontWeight = FontWeight.ExtraBold)
+        }
+        item {
+            Text("${if (state.standalone) "Standalone · This phone" else if (viewer || SecureSettingsStore(context).cloudEnrollment()?.role == CloudDeviceRole.GreenhouseServer) "Server greenhouse" else "This phone"} · ${g.dimensionsLabel()} · ${g.areaLabel()}",
+                color = DashboardTokens.Muted, fontSize = t(15f))
+        }
+        if (editable) item { GeneralSettingRow("Floor plan", "Edit layout") { layoutExpanded = true } }
+        item {
+            var open by remember { mutableStateOf(false) }
+            Box {
+                GeneralSettingRow("Dashboard refresh", intervalLabel(g.refreshMinutes)) { open = true }
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.background(DashboardTokens.PanelRaised)) {
+                    DataSyncIntervals.minutes.forEach { minutes ->
+                        DropdownMenuItem(text = { Text(intervalLabel(minutes), color = Color.White) }, onClick = {
+                            onPrefs { prefs -> prefs.copy(greenhouses = prefs.greenhouses.map {
+                                if (it.id == g.id) it.copy(refreshMinutes = minutes) else it
+                            }) }
+                            open = false
+                        })
+                    }
+                }
             }
         }
-        if(editable)item{ResponsiveActionSetting("Floor plan","${g.dimensionsLabel()} · ${g.areaLabel()}","Edit layout",d,t){layoutExpanded=!layoutExpanded}}
-        if(!editable)item{SettingsRow("Floor plan"){Text("${g.dimensionsLabel()} · ${g.areaLabel()} · Edit on the greenhouse phone",color=DashboardTokens.Muted)}}
-        item{ActionButton(if(greenhouseManagerExpanded)"Close greenhouses" else "Manage greenhouses",d,t){greenhouseManagerExpanded=!greenhouseManagerExpanded}}
-        item{RefreshIntervalSettingsRow(g.refreshMinutes,d,t){minutes->onPrefs{prefs->prefs.copy(greenhouses=prefs.greenhouses.map{if(it.id==g.id)it.copy(refreshMinutes=minutes)else it})}}}
-        item{Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(d(10f))){OutdoorWeatherSetting(zip,{zip=it.filter(Char::isDigit).take(5)},d,t,{onSaveZip(zip)},onWeather)}}
+        item {
+            var weatherOpen by remember { mutableStateOf(false) }
+            GeneralSettingRow("Outdoor weather", state.preferences.zipCode.ifBlank { "Set ZIP" }) { zip = state.preferences.zipCode; weatherOpen = true }
+            if (weatherOpen) AlertDialog(onDismissRequest = { weatherOpen = false },
+                containerColor = DashboardTokens.PanelRaised,
+                title = { Text("Outdoor weather", color = Color.White) },
+                text = { OutlinedTextField(zip, { zip = it.filter(Char::isDigit).take(5) }, singleLine = true,
+                    label = { Text("ZIP code") }, colors = darkFieldColors()) },
+                confirmButton = { TextButton(enabled = zip.length == 5, onClick = {
+                    if (zip == state.preferences.zipCode) onWeather() else onSaveZip(zip)
+                    weatherOpen = false
+                }) { Text(if (zip == state.preferences.zipCode) "Refresh weather" else "Save ZIP") } },
+                dismissButton = { TextButton(onClick = { zip = state.preferences.zipCode; weatherOpen = false }) { Text("Cancel") } })
+        }
         item {
             val secure = remember { SecureSettingsStore(context) }
             val owner = secure.cloudEnrollment()
@@ -633,7 +700,7 @@ private enum class SettingsCategory(val icon:DashboardIcon){General(DashboardIco
         }
         PowerPlugDialog(state, heat, { powerOpen = false })
     }
-    var editKey by remember(local){mutableStateOf(local && !state.goveeConnected && state.sensors.isEmpty())}
+    var editKey by remember(owner, local) { mutableStateOf(false) }
     var expanded by remember{mutableStateOf<String?>(null)}
     val store = remember(state.standalone, owner) { CurrentSensorStore(context, if (state.standalone) "_standalone" else "") }
     var removed by remember(store) { mutableStateOf(store.removed()) }
@@ -692,27 +759,54 @@ private enum class SettingsCategory(val icon:DashboardIcon){General(DashboardIco
             onSave = { label -> change { store.rename(sensor.id, label) }; editing = null },
             onRemove = { change { store.remove(sensor.id) }; expanded = null; editing = null })
     }
-    var managePhones by remember{mutableStateOf(false)}
-    var key by remember{mutableStateOf("")}
+    var managePhones by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (viewer && managePhones) {
+        androidx.activity.compose.BackHandler { managePhones = false }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
+            CloudDeviceManagementPanel(d, t, state.serverStatus, onBack = { managePhones = false })
+        }
+        return
+    }
+    if (local && editKey) {
+        var key by remember(owner) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { editKey = false },
+            containerColor = DashboardTokens.PanelRaised,
+            title = { Text("Connect your Govee H5179 sensors", color = Color.White) },
+            text = {
+                OutlinedTextField(key, { key = it }, label = { Text("Govee API key") },
+                    singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                    colors = darkFieldColors(), modifier = Modifier.fillMaxWidth())
+            },
+            confirmButton = {
+                TextButton(enabled = key.isNotBlank(), colors = ButtonDefaults.textButtonColors(contentColor = DashboardTokens.Amber),
+                    onClick = { onSave(key.trim()); editKey = false }) {
+                    Text("Connect sensors")
+                }
+            },
+            dismissButton = { TextButton(onClick = { editKey = false }) { Text("Cancel", color = DashboardTokens.Muted) } }
+        )
+    }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        item{Text("Sensors",color=Color.White,fontSize=24.sp,fontWeight=FontWeight.Bold)}
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Sensors", Modifier.weight(1f), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                if (viewer) TextButton(onClick = { managePhones = true }) {
+                    DashboardIconView(DashboardIcon.Phone, DashboardTokens.Amber, Modifier.size(18.dp), null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Phones", color = DashboardTokens.Amber)
+                }
+            }
+        }
         if(local)item{
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                 ShellyConnections(state.preferences.activeGreenhouse.id, state.preferences.activeGreenhouse.name, { removed = store.removed(); onSensorsChanged() })
-                PanelAction("Shelly power plug") { powerOpen = true }
+                GeneralSettingRow("Shelly power plug", icon = DashboardIcon.Plug) { powerOpen = true }
                 EnvironmentalConnection(state.preferences.activeGreenhouse.id) { removed = store.removed(); onSensorsChanged() }
-                if(editKey){
-                    Text("Connect your Govee H5179 sensors",color=Color.White)
-                    OutlinedTextField(key,{key=it},label={Text("Govee API key")},singleLine=true,visualTransformation=PasswordVisualTransformation(),colors=darkFieldColors(),modifier=Modifier.fillMaxWidth())
-                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        if(key.isNotBlank())ActionButton("Connect sensors",d,t){onSave(key.trim());key="";editKey=false}
-                        TextButton(onClick={key="";editKey=false}){Text("Cancel",color=DashboardTokens.Muted)}
-                    }
-                }else{
-                    ActionButton(if(state.goveeConnected)"Manage Govee" else "Add Govee sensors",d,t){editKey=true}
-                    if (state.goveeConnected && forgotten.isNotEmpty()) TextButton(onClick = { searchingGovee = true }) { Text("Add a Govee sensor again", color = DashboardTokens.Amber) }
-                    if(state.goveeConnected) TextButton(onClick=onRefresh){Text("Find Govee sensors",color=DashboardTokens.Amber)}
-                }
+                GeneralSettingRow(if (state.goveeConnected) "Manage Govee" else "Add Govee sensors",
+                    icon = DashboardIcon.Cloud) { editKey = true }
+                if (state.goveeConnected && forgotten.isNotEmpty()) TextButton(onClick = { searchingGovee = true }) { Text("Add a Govee sensor again", color = DashboardTokens.Amber) }
+                if (state.goveeConnected) TextButton(onClick = onRefresh) { Text("Find Govee sensors", color = DashboardTokens.Amber) }
                 state.message?.let{Text(it,color=DashboardTokens.Muted)}
             }
         }
@@ -729,8 +823,14 @@ private enum class SettingsCategory(val icon:DashboardIcon){General(DashboardIco
                     GoveeBatteryLink(sensor, store, { secure.cloudEnrollment() == owner }, onSensorsChanged)
                 }
                 sensor.lightLevel?.let { Text("Ambient light · $it" + if (sensor.isFresh()) "" else " (last reading)", color=DashboardTokens.Muted) }
-                val assigned = state.preferences.greenhouses.firstOrNull { it.id == sensor.greenhouseId }
-                Text(listOfNotNull(assigned?.name ?: "Choose a greenhouse", sensor.zone.takeIf { assigned != null }, if(sensor.isFresh()) "Online" else if (sensor.updatedAtEpochMs == 0L && sensor.id.startsWith("shelly:")) "Waiting for first reading" else "Offline").joinToString(" · "), color=DashboardTokens.Muted)
+                val assigned = state.preferences.greenhouses.firstOrNull { it.id == state.preferences.sensorHouse(sensor) }
+                val readingStatus = when {
+                    assigned?.isMonitoring() == false -> "Monitoring off · See Settings → Greenhouses"
+                    sensor.isFresh() -> "Online"
+                    sensor.updatedAtEpochMs == 0L && sensor.id.startsWith("shelly:") -> "Waiting for first reading"
+                    else -> "Offline"
+                }
+                Text(listOfNotNull(assigned?.name ?: "Choose a greenhouse", sensor.zone.takeIf { assigned != null }, readingStatus).joinToString(" · "), color=DashboardTokens.Muted)
                 if(local && expanded==sensor.id && sensor.greenhouseId!=state.preferences.activeGreenhouse.id) {
                     ActionButton("Assign to ${state.preferences.activeGreenhouse.name}",d,t){onAssign(sensor.id,if (assigned == null) "Unassigned" else sensor.zone);expanded=null}
                 }
@@ -751,36 +851,27 @@ private enum class SettingsCategory(val icon:DashboardIcon){General(DashboardIco
                 }
             }
         }
-        if(viewer)item{TextButton(onClick={managePhones=!managePhones}){Text(if(managePhones)"Hide phones" else "Manage phones",color=DashboardTokens.Amber)}}
-        if(managePhones)item{
-            val secure=remember{SecureSettingsStore(context)}
-            val device=secure.cloudEnrollment()
-            if(device!=null && device.greenhouseId.isNotBlank())ActionButton(if(state.standalone)"Use paired server" else "Use sensors on this phone",d,t){
-                secure.saveCloudEnrollment(device.copy(localSensors=!state.standalone))
-                managePhones=false
-            }
-            CloudDeviceManagementPanel(d, t, state.serverStatus)
-        }
+
     }
 }
 @Composable internal fun SensorLabelDialog(name: String, onForget: () -> Unit, onClose: () -> Unit, onSave: (String) -> Unit, onRemove: () -> Unit) {
     var label by remember(name) { mutableStateOf(name) }
     var confirming by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest = onClose, containerColor = DashboardTokens.PanelRaised,
-        title = { Text(if (confirming) "Remove $name?" else "Edit sensor", color = Color.White) },
+        title = { Text(if (confirming) "Pause $name?" else "Edit sensor", color = Color.White) },
         text = {
-            if (confirming) Text("Saved history is kept. You can add this sensor back in Devices.", color = DashboardTokens.Muted)
+            if (confirming) Text("Monitoring and new alerts pause for this sensor. Its history is kept. Add it back in Devices when it’s ready.", color = DashboardTokens.Muted)
             else Column {
                 OutlinedTextField(label, { label = it.take(64) }, singleLine = true, colors = darkFieldColors(),
                     label = { Text("Sensor label") }, modifier = Modifier.fillMaxWidth())
                 TextButton(onClick = onForget) { Text("Permanently remove", color = DashboardTokens.Danger) }
-                TextButton(onClick = { confirming = true }) { Text("Remove sensor", color = DashboardTokens.Danger) }
+                TextButton(onClick = { confirming = true }) { Text("Pause monitoring", color = DashboardTokens.Amber) }
             }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("Cancel", color = DashboardTokens.Muted) } },
         confirmButton = {
             TextButton(enabled = confirming || label.isNotBlank(), onClick = { if (confirming) onRemove() else onSave(label.trim()) }) {
-                Text(if (confirming) "Remove" else "Save label", color = if (confirming) DashboardTokens.Danger else DashboardTokens.Amber)
+                Text(if (confirming) "Pause" else "Save label", color = if (confirming) DashboardTokens.Danger else DashboardTokens.Amber)
             }
         })
 }
@@ -823,40 +914,17 @@ private fun DisplaySettings(state: GreenhouseUiState, d: (Float) -> androidx.com
     }
 }
 
-@Composable private fun OutdoorWeatherSetting(zip:String,onZip:(String)->Unit,d:(Float)->androidx.compose.ui.unit.Dp,t:(Float)->androidx.compose.ui.unit.TextUnit,onSave:()->Unit,onRefresh:()->Unit){
-    BoxWithConstraints(Modifier.fillMaxWidth().background(Color(0x55082A2E),RoundedCornerShape(16.dp)).border(1.dp,Color(0xFF397A82),RoundedCornerShape(16.dp)).padding(14.dp)){
-        val compact=maxWidth<520.dp
-        if(compact){
-            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                Text("Outdoor Weather",color=Color.White,fontSize=18.sp,fontWeight=FontWeight.ExtraBold)
-                CompactField(zip,onZip,d,t,Modifier.fillMaxWidth())
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    ActionButton("Save ZIP",d,t,Modifier.weight(1f),onSave)
-                    ActionButton("Refresh",d,t,Modifier.weight(1f),onRefresh)
-                }
-            }
-        }else{
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(d(10f))){
-                Text("Outdoor Weather",color=Color.White,fontSize=17.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(.7f))
-                CompactField(zip,onZip,d,t,Modifier.weight(.8f))
-                ActionButton("Save ZIP",d,t,Modifier.weight(.7f),onSave)
-                ActionButton("Refresh",d,t,Modifier.weight(.7f),onRefresh)
-            }
-        }
-    }
-}
-@Composable private fun RefreshIntervalSettingsRow(selectedMinutes:Int,d:(Float)->androidx.compose.ui.unit.Dp,t:(Float)->androidx.compose.ui.unit.TextUnit,onSelect:(Int)->Unit){
-    var open by remember { mutableStateOf(false) }
-    SettingsRow("Dashboard refresh") {
-        Box {
-            ActionButton(if(selectedMinutes==1)"Every minute" else "Every $selectedMinutes minutes",d,t){open=true}
-            DropdownMenu(expanded=open,onDismissRequest={open=false},modifier=Modifier.background(DashboardTokens.PanelRaised)){
-                DataSyncIntervals.minutes.forEach { minutes ->
-                    DropdownMenuItem(text={Text(if(minutes==1)"Every minute" else "Every $minutes minutes",color=Color.White)},
-                        onClick={onSelect(minutes);open=false})
-                }
-            }
-        }
+private fun intervalLabel(minutes: Int) = if (minutes == 1) "Every minute" else "Every $minutes minutes"
+
+@Composable internal fun GeneralSettingRow(label: String, value: String? = null, expanded: Boolean? = null, icon: DashboardIcon? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(DashboardTokens.PanelRaised)
+        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+        .heightIn(min = 50.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (icon != null) DashboardIconView(icon, DashboardTokens.Amber, Modifier.size(20.dp), null)
+        Text(label, color = Color.White, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
+        if (value != null) Text(value, color = DashboardTokens.Muted, fontSize = 14.sp)
+        Text(when (expanded) { true -> "⌃"; false -> "⌄"; null -> "›" }, color = DashboardTokens.Amber, fontSize = 20.sp)
     }
 }
 @Composable private fun CompactField(value:String,onChange:(String)->Unit,d:(Float)->androidx.compose.ui.unit.Dp,t:(Float)->androidx.compose.ui.unit.TextUnit,modifier:Modifier){OutlinedTextField(value,onChange,singleLine=true,modifier=modifier.heightIn(min=d(58f)),textStyle=LocalTextStyle.current.copy(color=Color.White,fontSize=t(15f)),colors=darkFieldColors())}

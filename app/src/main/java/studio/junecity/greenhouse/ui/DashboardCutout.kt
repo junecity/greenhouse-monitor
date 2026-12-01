@@ -18,31 +18,34 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 
-/** Apply inside a card or navigation item. Its outer bounds always follow the full-width grid. */
+/** The window draws one continuous rim. Only intersecting dashboard cells inset their contents. */
 @Composable
-internal fun Modifier.dashboardLensClearance(curved: Boolean = false): Modifier {
+private fun Modifier.cameraCutout(drawRim: Boolean): Modifier {
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     val insets = WindowInsets.displayCutout
-    val left = insets.getLeft(density, direction)
-    val right = insets.getRight(density, direction)
+    val view = LocalView.current
+    val root = ViewCompat.getRootWindowInsets(view)?.displayCutout
+    val left = maxOf(insets.getLeft(density, direction), root?.safeInsetLeft ?: 0)
+    val right = maxOf(insets.getRight(density, direction), root?.safeInsetRight ?: 0)
     if (left == 0 && right == 0) return this
 
-    val view = LocalView.current
     var bounds by remember { mutableStateOf(Rect.Zero) }
     val positioned = onGloballyPositioned {
         bounds = Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))
     }
-    val lenses = ViewCompat.getRootWindowInsets(view)?.displayCutout?.boundingRects.orEmpty().filter {
+    val windowWidth = view.rootView.width
+    val lenses = root?.boundingRects.orEmpty()
+    val touching = lenses.filter {
         bounds.left < it.right && it.left < bounds.right && bounds.top < it.bottom && it.top < bounds.bottom
     }
-    if (lenses.isEmpty()) return positioned
-    val leftLens = lenses.filter { left > 0 && it.right <= left }.maxByOrNull { it.right }
-    val rightLens = lenses.filter { right > 0 && it.left >= view.rootView.width - right }.minByOrNull { it.left }
+    val leftLens = touching.filter { left > 0 && it.left < left }.maxByOrNull { it.right }
+    val rightLens = touching.filter { right > 0 && it.right > windowWidth - right }.minByOrNull { it.left }
+    if (touching.isEmpty() && lenses.isNotEmpty()) return positioned
     val gap = with(density) { 4.dp.toPx() }
-    val start = leftLens?.let { it.right - bounds.left + gap } ?: 0f
-    val end = rightLens?.let { bounds.right - it.left + gap } ?: 0f
-    val surface = if (!curved) positioned else positioned.drawWithCache {
+    val start = leftLens?.let { it.right - bounds.left + gap } ?: if (lenses.isEmpty()) (left - bounds.left).coerceAtLeast(0f) else 0f
+    val end = rightLens?.let { bounds.right - it.left + gap } ?: if (lenses.isEmpty()) (bounds.right - (windowWidth - right)).coerceAtLeast(0f) else 0f
+    val surface = if (!drawRim) positioned else positioned.drawWithCache {
         val rims = listOfNotNull(leftLens, rightLens).map { lens ->
             val onLeft = lens == leftLens
             fun x(distance: Float) = if (onLeft) distance else size.width - distance
@@ -63,5 +66,10 @@ internal fun Modifier.dashboardLensClearance(curved: Boolean = false): Modifier 
             }
         }
     }
-    return with(density) { surface.absolutePadding(left = start.toDp(), right = end.toDp()) }
+    return if (drawRim) surface else with(density) { surface.absolutePadding(left = start.toDp(), right = end.toDp()) }
 }
+
+
+@Composable internal fun Modifier.dashboardLensClearance(): Modifier = cameraCutout(drawRim = false)
+
+@Composable internal fun Modifier.cameraRim(): Modifier = cameraCutout(drawRim = true)

@@ -53,9 +53,7 @@ import studio.junecity.greenhouse.settings.*
                 true
             }
         },
-        trigger = { onScan ->
-            OutlinedButton(onClick = onScan) { Text("Add Shelly Bluetooth sensors", color = DashboardTokens.Amber) }
-        },
+        trigger = { onScan -> GeneralSettingRow("Add Shelly Bluetooth sensors", icon = DashboardIcon.Bluetooth, onClick = onScan) },
         discover = discover
     )
 }

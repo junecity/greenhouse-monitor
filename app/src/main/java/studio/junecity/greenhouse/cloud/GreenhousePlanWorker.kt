@@ -36,7 +36,9 @@ class GreenhousePlanWorker(context: Context, params: WorkerParameters) : Corouti
         val owner = secure.cloudEnrollment() ?: return Result.success()
         val config = CloudRuntime.configurationOrNull() ?: return Result.success()
         val outcome = try {
-            GreenhousePlanCache.refresh(context, owner, gatewayForEnrollment(context, config, owner))
+            val api = gatewayForEnrollment(context, config, owner)
+            GreenhousePlanCache.refresh(context, owner, api)
+            HouseSensorInventory.report(context, owner, api)
             Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled

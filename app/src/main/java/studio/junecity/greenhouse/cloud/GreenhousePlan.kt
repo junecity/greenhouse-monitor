@@ -11,7 +11,8 @@ internal data class PlanHouse(
     val grandfathered: Boolean = false,
     val serverGreenhouseId: String? = null,
     val pauseRequested: Boolean = false,
-    val hostingGreenhouseId: String? = null
+    val hostingGreenhouseId: String? = null,
+    val complimentary: Boolean = false
 )
 
 internal data class GreenhousePlanState(
@@ -26,7 +27,8 @@ internal data class GreenhousePlanState(
     val nextExtraSlots: Int? = null,
     val renews: Boolean? = null,
     val revision: Long = 0,
-    val purchaseTokenDigest: String? = null
+    val purchaseTokenDigest: String? = null,
+    val complimentarySlot: Boolean = false
 ) {
     companion object {
         fun parse(json: JSONObject): GreenhousePlanState {
@@ -37,7 +39,7 @@ internal data class GreenhousePlanState(
                     row.getBoolean("free"), row.optLong("pauseAtEpochMs"), row.optBoolean("grandfathered"),
                     row.optString("serverGreenhouseId").takeUnless { row.isNull("serverGreenhouseId") || it.isBlank() },
                     row.optBoolean("pauseRequested"),
-                    row.optString("hostingGreenhouseId").takeUnless { row.isNull("hostingGreenhouseId") || it.isBlank() })
+                    row.optString("hostingGreenhouseId").takeUnless { row.isNull("hostingGreenhouseId") || it.isBlank() }, row.optBoolean("complimentary"))
             }
             require(houses.distinctBy { it.id }.size == houses.size)
             return GreenhousePlanState(
@@ -47,7 +49,7 @@ internal data class GreenhousePlanState(
                 json.optBoolean("checkoutAvailable"), json.optBoolean("licenseTest"), json.getInt("maxExtraSlots"),
                 if (json.isNull("nextExtraSlots")) null else json.getInt("nextExtraSlots"),
                 if (json.isNull("renews")) null else json.getBoolean("renews"), json.optLong("revision"),
-                json.optString("purchaseTokenDigest").takeIf { it.matches(Regex("[a-f0-9]{64}")) }
+                json.optString("purchaseTokenDigest").takeIf { it.matches(Regex("[a-f0-9]{64}")) }, json.optBoolean("complimentarySlot")
             )
         }
     }

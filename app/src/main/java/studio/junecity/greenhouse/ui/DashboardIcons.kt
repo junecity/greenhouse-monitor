@@ -16,6 +16,9 @@ import androidx.compose.ui.unit.dp
 enum class DashboardIcon(val assetName:String,val paths:List<String>){
     Bluetooth("bluetooth",listOf("m7 7 10 10-5 4V3l5 4L7 17")),
     Plug("plug",listOf("M9 3v5m6-5v5M6 8h12v3a6 6 0 0 1-12 0ZM12 17v4")),
+    Phone("phone",listOf("M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z","M10 5h4m-3 14h2")),
+    More("more",listOf("M12 4a1 1 0 1 0 0 2 1 1 0 1 0 0-2M12 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2M12 18a1 1 0 1 0 0 2 1 1 0 1 0 0-2")),
+    Back("back",listOf("m14 5-7 7 7 7")),
     House("house",listOf("M3 10 12 3l9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z","M9 21v-8h6v8")),
     Layers("layers",listOf("m12 2 10 6-10 6L2 8Z","m2 12 10 6 10-6M2 16l10 6 10-6")),
     ChartBars("chart-bars",listOf("M4 13h2a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1Z","M11 8h2a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z","M18 3h2a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z")),

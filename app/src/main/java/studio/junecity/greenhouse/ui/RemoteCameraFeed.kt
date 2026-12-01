@@ -33,6 +33,8 @@ import studio.junecity.greenhouse.camera.CameraPairing
 import studio.junecity.greenhouse.camera.CameraPairingStore
 import studio.junecity.greenhouse.cloud.CloudDeviceRole
 import studio.junecity.greenhouse.cloud.CloudRuntime
+import studio.junecity.greenhouse.cloud.EntitlementFeature
+import studio.junecity.greenhouse.cloud.gatewayForEnrollment
 import studio.junecity.greenhouse.settings.SecureSettingsStore
 import java.net.HttpURLConnection
 import java.net.URL
@@ -42,13 +44,27 @@ fun RemoteCameraFeed(
     d: (Float) -> androidx.compose.ui.unit.Dp,
     t: (Float) -> androidx.compose.ui.unit.TextUnit,
     modifier: Modifier = Modifier,
-    onStatus: (Boolean, String?) -> Unit = { _, _ -> }
+    onStatus: (Boolean, String?) -> Unit = { _, _ -> },
+    tutorials: Boolean = false
 ) {
     val context = LocalContext.current
     val configuration = remember { runCatching { CloudRuntime.configurationOrNull() }.getOrNull() }
     var checkout by remember { mutableStateOf<studio.junecity.greenhouse.cloud.AuthenticatedCloudGateway?>(null) }
     checkout?.let { VideoSubscriptionDialog(it) { checkout = null } }
-    TimedLiveView(modifier, t, onStatus) { report ->
+    val authorize: (suspend () -> Boolean)? = if (tutorials && configuration != null) suspend {
+        val enrollment = SecureSettingsStore(context).cloudEnrollment()
+        if (enrollment?.role != CloudDeviceRole.ViewerClient || enrollment.greenhouseId.isBlank()) {
+            onStatus(false, "Pair a greenhouse server to view its camera")
+            false
+        } else {
+            val gateway = gatewayForEnrollment(context, configuration, enrollment)
+            val allowed = gateway.entitlement().allows(EntitlementFeature.RemoteLiveVideo, System.currentTimeMillis())
+            val current = SecureSettingsStore(context).cloudEnrollment() == enrollment
+            if (current && !allowed) checkout = gateway
+            current && allowed
+        }
+    } else null
+    TimedLiveView(modifier, t, onStatus, tutorials, authorize) { report ->
         // Resolve the current greenhouse when the viewer requests video after a switch or re-pair.
         val enrollment = remember { SecureSettingsStore(context).cloudEnrollment() }
         if (configuration != null) {

@@ -168,13 +168,14 @@ class StandaloneEditorTest {
                 // Settings changes orientation on entry. Wait until the portrait tree is stable.
                 click("General")
                 find("Display")
-                click("General")
-                click("Manage greenhouses")
-                click("Delete Greenhouse 2")
+                click("Greenhouses")
+                click("Options for Greenhouse 2")
+                click("Delete greenhouse")
                 find("Delete Greenhouse 2?")
                 click("Cancel")
                 assertEquals(2,prefs.load().greenhouses.size)
-                click("Delete Greenhouse 2")
+                click("Options for Greenhouse 2")
+                click("Delete greenhouse")
                 click("Delete greenhouse")
                 find("Main Greenhouse")
                 assertEquals(listOf("main"),prefs.load().greenhouses.map { it.id })
@@ -374,6 +375,77 @@ class StandaloneEditorTest {
         } finally { backup.restore(saved) }
     }
 
+    @Test fun switchingToStandaloneRefreshesWeatherForItsZip() {
+        val app = instrumentation.targetContext.applicationContext as Application
+        val secure = SecureSettingsStore(app)
+        assumeTrue(android.os.Build.MODEL.contains("sdk", true) && secure.cloudEnrollment() == null)
+        val standalone = AppPreferencesStore(app, "_standalone")
+        val saved = standalone.load()
+        val pairedOwner = CloudEnrollment("weather-test", "paired-house", CloudDeviceRole.ViewerClient)
+        val requests = mutableListOf<String>()
+        var offline = false
+        var model: GreenhouseViewModel? = null
+        try {
+            instrumentation.runOnMainSync {
+                standalone.save(saved.copy(zipCode = "06382"))
+                secure.saveCloudEnrollment(pairedOwner)
+                val vm = GreenhouseViewModel(app, GoveeSensorProvider()) { zip ->
+                    requests.add(zip)
+                    if (offline) throw java.io.IOException("Offline")
+                    WeatherReading(zip, "Test", if (zip == "06382") 44.0 else 65.0, "Clear",
+                        System.currentTimeMillis(), days = listOf(ForecastDay(java.time.LocalDate.now(),
+                            "Clear", 35.0, 48.0, 0)))
+                }
+                model = vm
+                val count = requests.size
+                secure.saveCloudEnrollment(pairedOwner.copy(localSensors = true))
+                vm.selectStores()
+                assertEquals(44.0, vm.state.value.weather.temperatureF!!, 0.0)
+                assertEquals(count, requests.size)
+                standalone.save(saved.copy(zipCode = "90210"))
+                offline = true
+                vm.reloadAfterRestore()
+                assertEquals("90210", requests.last())
+                assertEquals("90210", vm.state.value.weather.zipCode)
+                assertNull(vm.state.value.weather.temperatureF)
+                offline = false
+                vm.refreshWeather(true)
+                assertEquals(65.0, vm.state.value.weather.temperatureF!!, 0.0)
+            }
+        } finally {
+            instrumentation.runOnMainSync { model?.viewModelScope?.cancel() }
+            secure.clearCloudEnrollment()
+            standalone.save(saved)
+        }
+    }
+
+    @Test fun standaloneDashboardGetsLiveWeatherFor06382() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveWeather") == "true")
+        val app = instrumentation.targetContext.applicationContext as Application
+        val secure = SecureSettingsStore(app)
+        assumeTrue(android.os.Build.MODEL.contains("sdk", true) && secure.cloudEnrollment() == null)
+        val standalone = AppPreferencesStore(app, "_standalone")
+        val saved = standalone.load()
+        lateinit var vm: GreenhouseViewModel
+        try {
+            standalone.save(saved.copy(zipCode = "06382"))
+            secure.saveCloudEnrollment(CloudEnrollment("weather-test", "", CloudDeviceRole.ViewerClient))
+            instrumentation.runOnMainSync { vm = GreenhouseViewModel(app) }
+            val deadline = SystemClock.elapsedRealtime() + 45_000
+            while (vm.state.value.weather.temperatureF == null && SystemClock.elapsedRealtime() < deadline)
+                SystemClock.sleep(150)
+            assertTrue(vm.state.value.standalone)
+            val weather = vm.state.value.weather
+            assertTrue(weather.location, weather.location.contains("Uncasville"))
+            assertNotNull(weather.temperatureF)
+            assertFalse(weather.stale)
+        } finally {
+            instrumentation.runOnMainSync { vm.viewModelScope.cancel() }
+            secure.clearCloudEnrollment()
+            standalone.save(saved)
+        }
+    }
+
     @Test fun standaloneSetupDiscoversReadingsAndRestoresThemOnReopen() {
         val context=instrumentation.targetContext
         val secure=SecureSettingsStore(context)
@@ -439,7 +511,7 @@ class StandaloneEditorTest {
                         {},{},{_,_,_->},{},Modifier.fillMaxSize())
                 }
             }
-            find("Govee API key")
+            find("Add Govee sensors")
             click("Devices")
             find("Connectivity")
             val menu=ui.rootInActiveWindow
@@ -538,13 +610,13 @@ class StandaloneEditorTest {
                 click("Save label")
                 find("Lower bench")
                 click("Edit")
-                click("Remove sensor")
-                find("Remove Lower bench?")
+                click("Pause monitoring")
+                find("Pause Lower bench?")
                 click("Cancel")
                 assertEquals("Lower bench", store.load().single().name)
                 click("Edit")
-                click("Remove sensor")
-                click("Remove")
+                click("Pause monitoring")
+                click("Pause")
                 click("Add a removed sensor (1)")
                 click("Add back")
                 find("Edit")
@@ -766,7 +838,7 @@ class StandaloneEditorTest {
                             },Modifier.fillMaxSize())
                     }
                 }
-                find("Govee API key")
+                find("Add Govee sensors")
                 click("Devices")
                 find("Connectivity")
                 click("General")

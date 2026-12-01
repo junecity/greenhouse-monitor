@@ -41,6 +41,11 @@ class GreenhouseBackupStore(private val context: Context, private val historySuf
             .put("history", readings).also { meta ->
                 val prefs = preferences.load()
                 if (owner?.role == CloudDeviceRole.GreenhouseServer) {
+                    val floor = prefs.activeGreenhouse
+                    if (floor.isMonitoring() && floor.plantProfiles.targets.isNotEmpty()) {
+                        meta.getJSONObject("preferences").put("plantObservations",
+                            PlantWarnings.collectorEvidence(context,owner,floor.id))
+                    }
                     val plugs = JSONObject()
                     prefs.greenhouses.filter { it.isMonitoring() }.forEach { house ->
                         val meter = PlugMeter(context, powerScope(context, owner, house.id))

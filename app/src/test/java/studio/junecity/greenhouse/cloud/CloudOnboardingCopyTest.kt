@@ -35,15 +35,14 @@ class CloudOnboardingCopyTest {
     fun passwordPolicyIsPresentedInCustomerFriendlyLanguage() {
         val message = accountErrorMessage(IllegalArgumentException("The password given is invalid."))
 
-        assertTrue(message.contains("12 characters"))
-        assertTrue(message.contains("uppercase"))
-        assertTrue(message.contains("symbol"))
+        assertTrue(message.contains("10 characters"))
     }
 
     @Test
     fun newAccountPasswordIsValidatedBeforeNetworkSubmission() {
         assertTrue(newAccountPasswordIssue("short") != null)
-        assertTrue(newAccountPasswordIssue("LongEnoughButNoSymbol1") != null)
+        assertTrue(newAccountPasswordIssue("ninechars") != null)
+        assertTrue(newAccountPasswordIssue("greenhouse") == null)
         assertTrue(newAccountPasswordIssue("ValidPassword1!") == null)
     }
 

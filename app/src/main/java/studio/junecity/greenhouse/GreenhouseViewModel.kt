@@ -16,7 +16,11 @@ import studio.junecity.greenhouse.widget.ClimateCardRepository
 import studio.junecity.greenhouse.sensors.*
 import studio.junecity.greenhouse.cloud.*
 
-class GreenhouseViewModel internal constructor(app:Application, private val govee:studio.junecity.greenhouse.sensors.SensorProvider):AndroidViewModel(app){
+class GreenhouseViewModel internal constructor(
+    app: Application,
+    private val govee: SensorProvider,
+    private val fetchWeather: suspend (String) -> WeatherReading = LiveWeatherProvider()::current
+) : AndroidViewModel(app) {
     constructor(app:Application):this(app,GoveeSensorProvider())
     private class SensorStores(app: Application, suffix: String) {
         val preferences = AppPreferencesStore(app, suffix)
@@ -38,7 +42,6 @@ class GreenhouseViewModel internal constructor(app:Application, private val gove
     private val currentSensors get() = stores.sensors
     private var weatherJob: kotlinx.coroutines.Job? = null
     private var requestedZip: String? = null
-    private val weather = LiveWeatherProvider()
     init {
         studio.junecity.greenhouse.backup.CustomerBackup(app, secure.cloudEnrollment()).resumePendingRestore()
     }
@@ -55,7 +58,9 @@ class GreenhouseViewModel internal constructor(app:Application, private val gove
         if (enrollment != null && (enrollment.isStandaloneClient() &&
                 studio.junecity.greenhouse.settings.GreenhousePlanCache.localCollector(getApplication(),enrollment) == null ||
                 !studio.junecity.greenhouse.widget.ClimateWidget.viewerReady(getApplication(), enrollment))) {
-            return GreenhouseUiState(preferences = AppPreferences(cameraMode = CameraMode.ViewerClient),
+            val pending = if (enrollment.isStandaloneClient()) AppPreferences(cameraMode = CameraMode.ViewerClient)
+                else GreenhousePlanCache(getApplication(), enrollment).waitingViewerPreferences()
+            return GreenhouseUiState(preferences = pending,
                 message = "Waiting for readings from this greenhouse")
         }
         val prefs = preferences.loadForMonitoring(enrollment)
@@ -72,12 +77,19 @@ class GreenhouseViewModel internal constructor(app:Application, private val gove
         if (updated != current.preferences) _state.value = current.copy(preferences = updated)
     }
 
+    private fun restoreDashboard(screen: AppScreen) {
+        val restored = restoredState()
+        val zip = restored.preferences.zipCode
+        val weather = _state.value.weather.takeIf { it.zipCode == zip }
+            ?: WeatherReading(zip, "Outside ($zip)", null, "Unavailable")
+        _state.value = restored.copy(screen = screen, weather = weather)
+        refreshWeather(true)
+    }
+
     fun reloadAfterRestore() {
         sensorJob?.cancel()
-        weatherJob?.cancel()
-        _state.value = restoredState().copy(screen = _state.value.screen)
+        restoreDashboard(_state.value.screen)
         loadHistory()
-        refreshWeather(true)
     }
 
     fun selectStores() {
@@ -88,7 +100,7 @@ class GreenhouseViewModel internal constructor(app:Application, private val gove
             currentViewerArchive = archive
             sensorJob?.cancel()
             stores = selected
-            _state.value = restoredState().copy(screen = _state.value.screen)
+            restoreDashboard(_state.value.screen)
             loadHistory()
         }
     }
@@ -106,7 +118,12 @@ class GreenhouseViewModel internal constructor(app:Application, private val gove
                 if (secure.sensorKey(secure.cloudEnrollment()) != null) refreshSensors(true)
             }
         }
-        viewModelScope.launch { while (true) { delay(15*60_000L); refreshWeather(true) } }
+        viewModelScope.launch {
+            while (true) {
+                delay(60_000L)
+                refreshWeather(true)
+            }
+        }
     }
     fun navigate(s:AppScreen){_state.value=_state.value.copy(screen=s,message=null);if(s==AppScreen.History || s==AppScreen.Zones || s==AppScreen.Energy)loadHistory();if(s==AppScreen.Energy)refreshWeather(true)}
     fun selectMetric(m:Metric){_state.value=_state.value.copy(metric=m)}
@@ -122,10 +139,10 @@ class GreenhouseViewModel internal constructor(app:Application, private val gove
                 storage.preferences.clear()
             }
             secure.cloudEnrollment()?.let { GreenhousePlanCache.resetLocalCollectorOwner(getApplication(),it) }
-            _state.value = restoredState()
+            restoreDashboard(AppScreen.Dashboard)
         } else {
             // Enrollment can restore a saved server backup before handing control to the monitor.
-            _state.value = restoredState()
+            restoreDashboard(AppScreen.Dashboard)
             updatePreferences { it.copy(cameraMode = CameraMode.CameraServer) }
         }
     }
@@ -300,8 +317,10 @@ class GreenhouseViewModel internal constructor(app:Application, private val gove
         val prefs = if (owner?.role == CloudDeviceRole.ViewerClient) saved.copy(cameraMode = CameraMode.ViewerClient) else saved
         val sensors = currentSensors.load().inSavedHouses(prefs)
         if (_state.value.sensors == sensors && _state.value.preferences == prefs) return
+        val previousZip = _state.value.preferences.zipCode
         _state.value = _state.value.copy(sensors = sensors, sensorColorSlots = currentSensors.colorSlots(),
             preferences = prefs)
+        if (previousZip != prefs.zipCode) refreshWeather(true)
         ensurePositions(sensors)
         if (_state.value.screen == AppScreen.History) loadHistory()
     }
@@ -346,14 +365,14 @@ class GreenhouseViewModel internal constructor(app:Application, private val gove
         val zip = _state.value.preferences.zipCode
         val last = _state.value.weather
         if (zip == requestedZip && weatherJob?.isActive == true) return
-        if (silent && last.zipCode == zip && !last.stale && last.days.isNotEmpty() &&
+        if (silent && last.zipCode == zip && !last.stale && last.temperatureF != null && last.days.isNotEmpty() &&
             System.currentTimeMillis() - last.updatedAtEpochMs in 0 until 15 * 60_000L) return
         weatherJob?.cancel()
         requestedZip = zip
         if (last.zipCode != zip) _state.value = _state.value.copy(weather = WeatherReading(zip, "Outside ($zip)", null, "Unavailable"))
         weatherJob = viewModelScope.launch {
             try {
-                val reading = weather.current(zip)
+                val reading = fetchWeather(zip)
                 if (_state.value.preferences.zipCode != zip) return@launch
                 _state.value = _state.value.copy(weather = reading)
                 ForecastAlerts(getApplication()).evaluate(reading)

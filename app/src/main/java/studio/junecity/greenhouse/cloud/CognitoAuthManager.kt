@@ -53,6 +53,9 @@ class CognitoAuthManager(private val context: Context, private val configuration
         Amplify.Auth.signUp(email.trim(), password, AuthSignUpOptions.builder().build(), success, failure)
     }
 
+    suspend fun resendSignUpCode(email: String): com.amplifyframework.auth.AuthCodeDeliveryDetails =
+        callback { success, failure -> Amplify.Auth.resendSignUpCode(email.trim(), success, failure) }
+
     suspend fun confirmSignUp(email: String, code: String): AuthSignUpResult = callback { success, failure ->
         Amplify.Auth.confirmSignUp(email.trim(), code.trim(), success, failure)
     }

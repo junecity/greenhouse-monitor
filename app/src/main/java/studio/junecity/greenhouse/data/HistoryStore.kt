@@ -87,6 +87,10 @@ class HistoryStore(context: Context, private val suffix: String = "") : SQLiteOp
     internal fun sensorReadingsSince(id: String, since: Long) =
         readRows("sensor_id = ? AND recorded_at >= ?", arrayOf(id, since.toString()), null).asReversed()
 
+    internal fun temperatureTrendReadings(windows: List<LongRange>) = windows.flatMap {
+        readRows("recorded_at BETWEEN ? AND ?", arrayOf(it.first.toString(), it.last.toString()), null)
+    }.groupBy { it.sensorId }
+
     internal fun widgetTrend(sensors: List<GoveeSensor>, house: GreenhouseConfig, now: Long): List<ClimateBucket> {
         val ids = sensors.filter { it.greenhouseId == house.id }.map { it.id }.distinct()
         val history = mutableListOf<HistoryReading>()

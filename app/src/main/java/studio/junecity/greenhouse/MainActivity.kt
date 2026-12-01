@@ -22,6 +22,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import studio.junecity.greenhouse.data.AndroidDeviceStatusProvider
 import studio.junecity.greenhouse.model.withMonitoringAccess
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import java.time.LocalDateTime
 
 class MainActivity : ComponentActivity() {
+    private var trendWarning by mutableStateOf<String?>(null)
     private var forecastOpen by mutableStateOf(false)
     private var alert by mutableStateOf<studio.junecity.greenhouse.data.AlertDestination?>(null)
     override fun onNewIntent(intent: android.content.Intent) {
@@ -55,6 +57,8 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         forecastOpen = intent.action == studio.junecity.greenhouse.data.ForecastAlerts.OPEN_FORECAST
         alert = studio.junecity.greenhouse.data.AlertDestination.from(intent)
+        trendWarning = intent.takeIf { it.action == studio.junecity.greenhouse.cloud.TemperatureTrendNotices.OPEN }
+            ?.data?.lastPathSegment
     }
 
     private val viewModel: GreenhouseViewModel by viewModels()
@@ -70,6 +74,8 @@ class MainActivity : ComponentActivity() {
         studio.junecity.greenhouse.cloud.CriticalAlarm.recover(this)
         forecastOpen = intent.action == studio.junecity.greenhouse.data.ForecastAlerts.OPEN_FORECAST
         alert = studio.junecity.greenhouse.data.AlertDestination.from(intent)
+        trendWarning = intent.takeIf { it.action == studio.junecity.greenhouse.cloud.TemperatureTrendNotices.OPEN }
+            ?.data?.lastPathSegment
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
@@ -118,7 +124,13 @@ class MainActivity : ComponentActivity() {
             }
             LaunchedEffect(device) {
                 lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    device.networkChanges().collect { status = device.current() }
+                    var previousNetwork: String? = null
+                    device.networkChanges().collect {
+                        status = device.current()
+                        if (status.network != "Offline" && status.network != previousNetwork)
+                            viewModel.refreshWeather(true)
+                        previousNetwork = status.network
+                    }
                 }
             }
             LaunchedEffect(cloudEnrollmentRevision) {
@@ -195,6 +207,21 @@ class MainActivity : ComponentActivity() {
                     studio.junecity.greenhouse.cloud.GreenhousePlanWorker.schedule(applicationContext)
                     studio.junecity.greenhouse.backup.LocalBackupWorker.schedule(applicationContext, SecureSettingsStore(applicationContext).cloudEnrollment())
                     lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                        val owner = SecureSettingsStore(applicationContext).cloudEnrollment()
+                        val config = cloudConfiguration.getOrNull()
+                        if (owner != null && config != null) launch {
+                            val api = studio.junecity.greenhouse.cloud.gatewayForEnrollment(applicationContext, config, owner)
+                            while (true) {
+                                try {
+                                    studio.junecity.greenhouse.cloud.HouseSensorInventory.report(applicationContext, owner, api)
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    // Retry on the next tick if the collector is offline.
+                                }
+                                delay(60_000L)
+                            }
+                        }
                         viewModel.refreshWhileVisible()
                     }
                 }
@@ -227,6 +254,11 @@ class MainActivity : ComponentActivity() {
                             text = { androidx.compose.material3.Text("This alert belongs to another greenhouse or device registration.") },
                             confirmButton = { androidx.compose.material3.TextButton(onClick = dismiss) { androidx.compose.material3.Text("Close") } })
                     }
+                }
+                if (alarms.isEmpty() && alert == null) trendWarning?.let { key ->
+                    val dismiss = { trendWarning = null; intent.action = null }
+                    studio.junecity.greenhouse.ui.TemperatureTrendWarning(key, state.preferences.temperatureFahrenheit,
+                        dismiss, { dismiss(); viewModel.navigate(AppScreen.History) })
                 }
                 var energyReturn by remember { mutableStateOf(AppScreen.Dashboard) }
                 var returnToForecast by remember { mutableStateOf(false) }
@@ -285,7 +317,7 @@ class MainActivity : ComponentActivity() {
                         DashboardClimateDetails(alarmOwner, state.preferences.activeGreenhouseId,
                             onRefresh = viewModel::retryClimateMonitoring) { openDetails ->
                             DashboardScreen(state, status, now, navigate, Modifier.fillMaxSize(),
-                                onMonitoring = openDetails,
+                                onMonitoring = openDetails, onUpdatePreferences = viewModel::updatePreferences,
                                 onManageSensors = { openSensors = true; viewModel.navigate(AppScreen.Settings) },
                                 onSaveFans = viewModel::saveCirculationFans,
                                 onCool = { viewModel.selectMetric(Metric.Temperature); navigate(AppScreen.Zones) },

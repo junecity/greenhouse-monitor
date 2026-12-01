@@ -109,6 +109,11 @@ class AuthenticatedCloudGateway(
     suspend fun archiveRequest(house: String, action: String, body: JSONObject? = null): JSONObject =
         request(if (body == null) "GET" else "POST", "/v1/greenhouses/${segment(house)}/recordings/${segment(action)}", body)
 
+    internal suspend fun reportHouseSensors(houses: JSONObject, observedAt: Long) {
+        request("POST", "/v1/greenhouse-plan/sensor-counts",
+            JSONObject().put("houses", houses).put("observedAt", observedAt))
+    }
+
     internal suspend fun greenhousePlanRequest(action: String? = null, body: JSONObject? = null): GreenhousePlanState {
         val path = if (action == null) "/v1/greenhouse-plan" else "/v1/greenhouse-plan/${segment(action)}"
         return GreenhousePlanState.parse(request(if (action == null) "GET" else "POST", path, body))

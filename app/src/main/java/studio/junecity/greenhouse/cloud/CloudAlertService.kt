@@ -116,7 +116,13 @@ class CloudAlertService : Service() {
                 val localCollector = if (enrollment?.role == CloudDeviceRole.ViewerClient) launch {
                     studio.junecity.greenhouse.widget.WidgetCollectorRefresh.monitorStandalone(applicationContext, enrollment)
                 } else null
-                try { pollLoop(enrollment, startId) } finally { localCollector?.cancel() }
+                val trendMonitor = if (enrollment?.role == CloudDeviceRole.ViewerClient) launch {
+                    monitorTemperatureTrends(applicationContext, enrollment, "_standalone")
+                } else null
+                try { pollLoop(enrollment, startId) } finally {
+                    localCollector?.cancel()
+                    trendMonitor?.cancel()
+                }
             }
         }
         return START_STICKY

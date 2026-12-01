@@ -1,12 +1,15 @@
 package studio.junecity.greenhouse.cloud
 
 import android.content.Context
+import androidx.core.content.edit
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
+import studio.junecity.greenhouse.data.TEMPERATURE_TREND_BUILD
 import studio.junecity.greenhouse.model.sensorHouse
 import studio.junecity.greenhouse.settings.AppPreferencesStore
 import studio.junecity.greenhouse.settings.CloudEnrollment
 import studio.junecity.greenhouse.settings.CurrentSensorCodec
+import studio.junecity.greenhouse.settings.SecureSettingsStore
 
 internal data class ServerTemperatures(
     val house: String,
@@ -62,15 +65,55 @@ internal suspend fun AuthenticatedCloudGateway.viewerReadingCheck(
         android.util.Log.w("GreenhouseWidget", "Unable to schedule widget upload check", e)
     }
     val sources = ClientTemperatureAlarms.readingSources(context, enrollment, inventory, System.currentTimeMillis())
+    val secure = SecureSettingsStore(context)
+    val prefs = AppPreferencesStore(context).load()
+    val delivery = prefs.notifications
+    val trendEnabled = delivery.temperatureTrendWarnings && delivery.masterEnabled &&
+        delivery.snoozedUntilEpochMs <= System.currentTimeMillis()
+    val available = sources.associateWith { "cloud/${it.device.greenhouseId}/${it.device.id}/${it.enrollmentEpochMs}" }
+    secure.withCurrentEnrollment(enrollment) {
+        val enabledHouses = if (delivery.masterEnabled && delivery.snoozedUntilEpochMs <= System.currentTimeMillis())
+            sources.mapNotNull { it.device.greenhouseId }.map { PlantWarnings.source(enrollment,it) }.toSet() else emptySet()
+        PlantWarnings.prune(context,enrollment,true,enabledHouses)
+        TemperatureTrendNotices.prune(context, "cloud/", if (trendEnabled) available.values.toSet() else emptySet())
+    }
+    val trendUploads = context.getSharedPreferences("temperature_trend_uploads", Context.MODE_PRIVATE)
     var complete = true
     val readings = mutableListOf<ServerTemperatures>()
     for (source in sources) {
         val temperatureHandled = inbox?.complete == true && inbox.sensorTemperatureInbox && source.sensorTemperatureMode
         val humidityHandled = inbox?.complete == true && inbox.sensorHumidityInbox && source.sensorHumidityMode
-        if (temperatureHandled && humidityHandled) continue
+        val climateNeeded = !(temperatureHandled && humidityHandled) &&
+            !ClientTemperatureAlarms.checkedUpload(context, enrollment, source)
+        val key = available.getValue(source)
+        val uploaded = source.lastDataUploadEpochMs
+        val uploadKey = "${enrollment.tenantId}/${enrollment.deviceId}/$key"
+        val trendNeeded = trendEnabled && (source.device.appVersionCode ?: 0) >= TEMPERATURE_TREND_BUILD &&
+            uploaded != null && uploaded != trendUploads.getLong(uploadKey, 0)
+        val plantKey = PlantWarnings.source(enrollment, requireNotNull(source.device.greenhouseId))
+        val plantNeeded = ((source.device.appVersionCode ?: 0) >= 121 || PlantWarnings.hasViewerProfiles(context, plantKey)) &&
+            PlantWarnings.needsSnapshot(context,plantKey,uploaded,"${source.device.id}/${source.enrollmentEpochMs}")
+        if (!climateNeeded && !trendNeeded && !plantNeeded) continue
         try {
-            if (ClientTemperatureAlarms.checkedUpload(context, enrollment, source)) continue
-            val snapshot = temperatureBackup(requireNotNull(source.device.greenhouseId)) ?: continue
+            val snapshot = temperatureBackup(requireNotNull(source.device.greenhouseId))
+            if (trendNeeded) {
+                runCatching {
+                    val report = snapshot?.let { trendSnapshot(source, it, System.currentTimeMillis()) }
+                    secure.withCurrentEnrollment(enrollment) {
+                        if (report?.departures.isNullOrEmpty()) TemperatureTrendNotices.clear(context, key)
+                        else TemperatureTrendNotices.show(context, key, requireNotNull(report), delivery, prefs.temperatureFahrenheit)
+                        trendUploads.edit { putLong(uploadKey, requireNotNull(uploaded)) }
+                    }
+                }.onFailure { android.util.Log.w("GreenhouseTrends", "Unable to process greenhouse trend report", it) }
+            }
+            if (plantNeeded) secure.withCurrentEnrollment(enrollment) {
+                try {
+                    PlantWarnings.fromSnapshot(context,enrollment,source,snapshot,delivery,prefs.temperatureFahrenheit,System.currentTimeMillis())
+                } catch (e: RuntimeException) {
+                    android.util.Log.w("PlantWarnings","Plant warning processing deferred",e)
+                }
+            }
+            if (snapshot == null || !climateNeeded) continue
             val batch = temperatureSnapshot(context, source, snapshot, System.currentTimeMillis()) ?: continue
             readings += batch.copy(observations = batch.observations.filter { observation ->
                 if (observation.type == MonitoringAlertType.CriticalHumidity) !humidityHandled else !temperatureHandled
@@ -79,7 +122,7 @@ internal suspend fun AuthenticatedCloudGateway.viewerReadingCheck(
             throw c
         } catch (failure: Exception) {
             if (failure.invalidViewerAuthorization()) throw failure
-            complete = false
+            if (climateNeeded) complete = false
         }
     }
     return ViewerReadingCheck(readings, complete)

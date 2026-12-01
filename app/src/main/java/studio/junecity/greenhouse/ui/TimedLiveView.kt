@@ -17,7 +17,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import studio.junecity.greenhouse.streaming.LiveViewWindow
 import studio.junecity.greenhouse.streaming.LiveViewWindow.Phase
 
@@ -26,6 +28,8 @@ internal fun TimedLiveView(
     modifier: Modifier,
     t: (Float) -> TextUnit,
     onStatus: (Boolean, String?) -> Unit,
+    tutorials: Boolean = false,
+    authorize: (suspend () -> Boolean)? = null,
     content: @Composable ((Boolean, String?) -> Unit) -> Unit
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -34,6 +38,8 @@ internal fun TimedLiveView(
     var request by remember { mutableIntStateOf(0) }
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var failure by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
@@ -60,12 +66,29 @@ internal fun TimedLiveView(
         }
     }
 
-    fun start() {
+    fun startWindow() {
         failure = null
         now = SystemClock.elapsedRealtime()
         request++
         window = window.start(now)
         notify(false, "Connecting to greenhouse…")
+    }
+    fun start() {
+        if (checking) return
+        val pendingRequest = request
+        scope.launch {
+            checking = true
+            try {
+                if (authorize != null && !authorize()) return@launch
+                if (request != pendingRequest || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
+                startWindow()
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) {
+                if (request != pendingRequest) return@launch
+                failure = "Could not start Live View. Try again."
+                window = LiveViewWindow(Phase.Failed)
+            } finally { checking = false }
+        }
     }
     Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         if (window.active) {
@@ -89,6 +112,12 @@ internal fun TimedLiveView(
             ) {
                 Text(if (window.phase == Phase.Playing) "Stop · ${window.secondsRemaining(now)}s" else "Stop", fontSize = t(14f))
             }
+        } else if (tutorials) {
+            VideoTutorials(message = failure.takeIf { window.phase == Phase.Failed }, action = {
+                androidx.compose.material3.TextButton(onClick = ::start, enabled = !checking) {
+                    Text(if (checking) "Checking…" else "Live View", color = DashboardTokens.Amber)
+                }
+            })
         } else {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (window.phase == Phase.Failed) Text(failure ?: "Could not connect to server camera", color = Color.White, fontSize = t(14f))

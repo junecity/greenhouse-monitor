@@ -78,7 +78,7 @@ class CurrentSensorStore(private val context: Context, private val suffix: Strin
 
     fun addBack(id: String) = synchronized(lock) {
         val sensor = removed().find { it.id == id } ?: return@synchronized
-        enroll(sensor.copy(online = false))
+        enroll(sensor.copy(online = false, updatedAtEpochMs = 0L))
     }
 
     private fun writeMembership(active: List<GoveeSensor>, archived: List<GoveeSensor>, forgotten: Set<String> = forgottenGovee()) {

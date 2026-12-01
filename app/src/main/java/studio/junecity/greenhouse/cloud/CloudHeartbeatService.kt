@@ -105,6 +105,10 @@ class CloudHeartbeatService : Service() {
                 delay(AppPreferencesStore(this@CloudHeartbeatService).load().activeRefreshMinutes.coerceIn(1, 15) * 60_000L)
             }
         }
+        val trends = AtomicReference<Map<String, GreenhouseTrend>>(emptyMap())
+        launch { monitorTemperatureTrends(this@CloudHeartbeatService, enrollment, "", trends::set) }
+        var publishedPlantWarnings = emptySet<String>()
+        var publishedTrends = emptyMap<String, Pair<Boolean, Boolean>>()
         val appliedRules = AppliedAlertRules(this@CloudHeartbeatService, enrollment)
         var failures = 0
         val lastUpload = AtomicReference<PublishedSnapshot?>()
@@ -191,16 +195,36 @@ class CloudHeartbeatService : Service() {
                     backup?.join()
                     val available = sensors.associate { it.id to it.name }
                     val snapshotRules = reply.alertRules?.rules ?: rules
+                    val trend = trends.get()[house]?.takeIf { prefs.activeGreenhouse.isMonitoring(observedAt) }
+                        ?.current(sensors, observedAt, limits.lowTemperatureF, limits.highTemperatureF)
+                    val stages = trend?.stages.orEmpty()
+                    val floor = prefs.activeGreenhouse
+                    val plantStages = if (floor.plantProfiles.targets.isEmpty()) emptySet() else {
+                        val evidence = PlantWarnings.collectorEvidence(context,enrollment,floor.id)
+                        evidence.keys().asSequence().mapNotNull { id ->
+                            val entry = evidence.getJSONObject(id)
+                            if (entry.optLong("last") - entry.optLong("start") >= 20 * 60_000L)
+                                "$id/${entry.optLong("start")}" else null
+                        }.toSet()
+                    }
+                    val uploadInterval = if (stages.isEmpty()) prefs.activeRefreshMinutes else minOf(5, prefs.activeRefreshMinutes)
                     val start = SystemClock.elapsedRealtime()
                     // Older cloud deployments rely on these readings to alert individual client sensors.
                     // Publish crossings and recoveries even when the dashboard refresh interval is 15 minutes.
                     if (health.breachDirections != publishedBreaches || humidityBreaches != publishedHumidityBreaches ||
                         prefs.activeGreenhouse != publishedPlan ||
-                        available != publishedSensors || snapshotRules != publishedRules ||
-                        lastUpload.get()?.nextUploadDue(start, prefs.activeRefreshMinutes) != false) {
+                        available != publishedSensors || snapshotRules != publishedRules || stages != publishedTrends || plantStages != publishedPlantWarnings ||
+                        lastUpload.get()?.nextUploadDue(start, uploadInterval) != false) {
                         backup = launch {
-                            runCatching { gateway.uploadGreenhouseBackup(enrollment.greenhouseId, GreenhouseBackupStore(context).snapshot(enrollment).put("serverHealth", device.toHealthJson())) }
+                            runCatching {
+                                val snapshot = GreenhouseBackupStore(context).snapshot(enrollment)
+                                val serverHealth = device.toHealthJson()
+                                if (trend != null) serverHealth.put("temperatureTrend", trend.toJson())
+                                gateway.uploadGreenhouseBackup(enrollment.greenhouseId, snapshot.put("serverHealth", serverHealth))
+                            }
                                 .onSuccess {
+                                    publishedPlantWarnings = plantStages
+                                    publishedTrends = stages
                                     publishedPlan = prefs.activeGreenhouse
                                     publishedRules = snapshotRules
                                     publishedSensors = available

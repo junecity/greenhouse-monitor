@@ -30,10 +30,10 @@ internal fun EnvironmentalConnection(house: String, onChanged: () -> Unit) {
         open = SensorBluetooth.allowed(context)
         if (!open) message = "Allow Bluetooth scanning in Android settings."
     }
-    OutlinedButton(onClick = {
+    GeneralSettingRow("Add Bluetooth thermometer", icon = DashboardIcon.Thermometer) {
         message = ""
         if (SensorBluetooth.allowed(context)) open = true else permissions.launch(SensorBluetooth.permissions)
-    }) { Text("Add Bluetooth thermometer", color = DashboardTokens.Amber) }
+    }
     if (!open) {
         if (message.isNotEmpty()) Text(message, color = DashboardTokens.Muted)
         return

@@ -1,5 +1,16 @@
 package studio.junecity.greenhouse.cloud
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.key
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import studio.junecity.greenhouse.ui.DashboardIcon
+import studio.junecity.greenhouse.ui.DashboardIconView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -67,17 +78,27 @@ internal suspend fun selectedStandalonePlanHouse(
 }
 
 @Composable
-fun CloudDeviceManagementPanel(d: (Float) -> Dp, t: (Float) -> TextUnit, report: DeviceStatus? = null) {
+internal fun CloudDeviceManagementPanel(d: (Float) -> Dp, t: (Float) -> TextUnit, report: DeviceStatus? = null, onBack: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val secure = remember { SecureSettingsStore(context) }
-    val enrollment = remember { secure.cloudEnrollment() }
+    var currentEnrollment by remember(secure) { mutableStateOf(secure.cloudEnrollment()) }
+    androidx.compose.runtime.DisposableEffect(secure) {
+        val stop = secure.watchEnrollment { currentEnrollment = secure.cloudEnrollment() }
+        currentEnrollment = secure.cloudEnrollment()
+        onDispose { stop() }
+    }
+    val enrollment = currentEnrollment
     val configuration = remember { runCatching { CloudRuntime.configurationOrNull() }.getOrNull() }
-    val gateway = remember(configuration, enrollment) {
+    val gateway = studio.junecity.greenhouse.ui.LocalGreenhousePlanGateway.current ?: remember(configuration, enrollment?.deviceId, enrollment?.tenantId, enrollment?.role) {
         if (configuration != null && enrollment?.role == CloudDeviceRole.ViewerClient) runCatching {
             CognitoAuthManager(context, configuration).also(CognitoAuthManager::initialize).gateway(enrollment.deviceId)
         }.getOrNull() else null
     }
-    var devices by remember { mutableStateOf<List<AccountDevice>>(emptyList()) }
+    var refreshError by remember(gateway) { mutableStateOf<String?>(null) }
+    var refreshNames by remember(gateway) { mutableStateOf(0) }
+    var loaded by remember(gateway) { mutableStateOf(false) }
+    var names by remember(gateway) { mutableStateOf(emptyMap<String, String>()) }
+    var devices by remember(gateway) { mutableStateOf<List<AccountDevice>>(emptyList()) }
     var pairingChoices by remember { mutableStateOf<List<PlanHouse>?>(null) }
     var requests by remember { mutableStateOf<List<ServerPairingRequest>>(emptyList()) }
     var invitation by remember { mutableStateOf<ServerPairingInvitation?>(null) }
@@ -88,11 +109,15 @@ fun CloudDeviceManagementPanel(d: (Float) -> Dp, t: (Float) -> TextUnit, report:
     suspend fun refresh() {
         val api = gateway ?: return
         devices = api.devices()
+        loaded = true
         requests = api.pendingServerPairings()
+        refreshError = null
     }
     fun perform(action: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        message = null
         scope.launch {
-            busy = true; message = null
             runCatching { action(); refresh() }.onFailure { message = accountErrorMessage(it) }
             busy = false
         }
@@ -101,30 +126,42 @@ fun CloudDeviceManagementPanel(d: (Float) -> Dp, t: (Float) -> TextUnit, report:
     LaunchedEffect(gateway) {
         if (gateway == null) return@LaunchedEffect
         while (true) {
-            runCatching { refresh() }.onFailure { message = accountErrorMessage(it) }
+            runCatching { refresh() }.onFailure { refreshError = accountErrorMessage(it) }
             delay(5_000)
         }
     }
 
-    Column(
-        Modifier.fillMaxWidth().background(DashboardTokens.PanelRaised, RoundedCornerShape(d(18f)))
-            .border(d(1f), DashboardTokens.PanelEdge, RoundedCornerShape(d(18f))).padding(d(18f)),
-        verticalArrangement = Arrangement.spacedBy(d(10f))
-    ) {
+    LaunchedEffect(gateway, refreshNames, devices.mapNotNull { it.device.greenhouseId }.toSet()) {
+        if (gateway != null && devices.any { it.device.role == CloudDeviceRole.GreenhouseServer }) {
+            try {
+                names = gateway.getGreenhousePlan().houses.mapNotNull { house ->
+                    house.serverGreenhouseId?.let { it to house.name }
+                }.toMap()
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (_: Exception) { /* The inventory can still identify each phone by its device ID. */ }
+        }
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Manage Devices", color = Color.White, fontSize = t(22f), fontWeight = FontWeight.ExtraBold)
-                Text("Clients sign in automatically. Greenhouse servers pair by temporary QR code.", color = DashboardTokens.Muted, fontSize = t(13f))
+            IconButton(onClick = onBack) { DashboardIconView(DashboardIcon.Back, Color.White, Modifier.size(22.dp), "Back to devices") }
+            Text("Phones", Modifier.weight(1f), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            if (busy) CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), color = DashboardTokens.Amber, strokeWidth = 2.dp)
+            else if (gateway != null) IconButton(onClick = { perform { refreshNames++ } }) {
+                DashboardIconView(DashboardIcon.Refresh, DashboardTokens.Muted, Modifier.size(20.dp), "Refresh phones")
             }
-            if (busy) CircularProgressIndicator(Modifier.size(d(26f)), color = DashboardTokens.Amber, strokeWidth = d(3f))
-            else DeviceAction("Refresh", false, d, t) { perform { refresh() } }
+        }
+        if (enrollment?.role == CloudDeviceRole.ViewerClient && enrollment.greenhouseId.isNotBlank() &&
+            !loaded && (gateway == null || refreshError != null)) {
+            TextButton(onClick = { secure.saveCloudEnrollment(enrollment.copy(localSensors = !enrollment.isStandaloneClient())) }) {
+                Text(if (enrollment.isStandaloneClient()) "Use paired server" else "Use sensors on this phone", color = DashboardTokens.Amber)
+            }
         }
         when {
-            configuration == null -> Text("Cloud device management is unavailable in this local build.", color = DashboardTokens.Muted, fontSize = t(14f))
+            configuration == null && gateway == null -> Text("Cloud device management is unavailable in this local build.", color = DashboardTokens.Muted, fontSize = t(14f))
             enrollment?.role != CloudDeviceRole.ViewerClient -> Text("Server phones are managed from an authorized client phone.", color = DashboardTokens.Muted, fontSize = t(14f))
             gateway == null -> Text("Sign in again to manage this account's devices.", color = DashboardTokens.Danger, fontSize = t(14f))
             else -> {
-                message?.let { Text(it, color = DashboardTokens.Danger, fontSize = t(13f)) }
+                (message ?: refreshError)?.let { Text(it, color = DashboardTokens.Danger, fontSize = t(13f)) }
                 requests.forEach { request ->
                     DeviceRow("Approval required", "${request.greenhouseName} · ${request.serverDeviceId.takeLast(8)}", DashboardTokens.Amber, d, t) {
                         DeviceAction("Approve", true, d, t) { perform { gateway.approveServerPairing(request.requestId); invitation = null } }
@@ -132,39 +169,91 @@ fun CloudDeviceManagementPanel(d: (Float) -> Dp, t: (Float) -> TextUnit, report:
                 }
                 val clients = devices.filter { it.device.role == CloudDeviceRole.ViewerClient }
                 val servers = devices.filter { it.device.role == CloudDeviceRole.GreenhouseServer }
-                clients.forEach { item ->
-                    val current = item.device.id == enrollment.deviceId
-                    val clientLabel = when(item.device.clientRole){"PRIMARY_CLIENT"->"Primary client";"ADDITIONAL_CLIENT"->"Additional client";else->if(current)"This client" else "Authorized client"}
-                    DeviceRow(clientLabel, when { !item.device.enabled -> "Access removed"; current || item.device.online -> "Online"; else -> "Authorized · status unavailable" }, if (item.device.enabled) DashboardTokens.Green else DashboardTokens.Danger, d, t) {
-                        if (!current && item.device.enabled) DeviceAction("Remove", false, d, t) { perform { gateway.setDeviceEnabled(item.device.id, false) } }
+                if (!loaded && message == null && refreshError == null) Text("Loading phones…", color = DashboardTokens.Muted)
+                clients.sortedByDescending { it.device.id == enrollment.deviceId }.forEach { item -> key(item.device.id) {
+                    val device = item.device
+                    val current = device.id == enrollment.deviceId
+                    val role = if (device.clientRole == "PRIMARY_CLIENT") "Primary viewer" else "Viewer"
+                    val title = if (current) "This phone" else "$role · ${device.id.takeLast(8)}"
+                    val status = when {
+                        !device.enabled -> "Access removed"
+                        current || device.online -> "Online"
+                        else -> "Status unknown"
                     }
-                }
-                servers.forEachIndexed { index, item ->
-                    val active = item.device.greenhouseId == secure.cloudEnrollment()?.greenhouseId && item.device.enabled && !item.device.communicationSuspended
-                    DeviceRow("Greenhouse ${index + 1}", when { !item.device.enabled -> "Server revoked"; item.device.communicationSuspended -> "Server ${item.device.id.takeLast(8)} · Disconnected"; item.device.online -> "Server ${item.device.id.takeLast(8)} · Online"; else -> "Server ${item.device.id.takeLast(8)} · Offline" }, if (item.device.online) DashboardTokens.Green else if(item.device.enabled) DashboardTokens.Amber else DashboardTokens.Danger, d, t) {
-                        if (item.device.enabled) {
-                            DeviceAction(if (active) "Selected" else "View", active, d, t) {
-                                item.device.greenhouseId?.let { secure.saveCloudEnrollment(enrollment.copy(greenhouseId = it, localSensors=false)) }
-                            }
-                            DeviceAction("Replace", false, d, t) {
-                                perform {
-                                    invitation = gateway.createServerInvitation(
-                                        requireNotNull(item.device.greenhouseId), "Greenhouse ${index + 1}", item.device.id
-                                    )
-                                }
-                            }
-                            DeviceAction(if(item.device.communicationSuspended)"Reconnect" else "Disconnect", false, d, t) { perform { gateway.setDeviceConnected(item.device.id, item.device.communicationSuspended) } }
-                            DeviceAction("Revoke Server", false, d, t) { perform { gateway.setDeviceEnabled(item.device.id, false) } }
-                        } else {
-                            DeviceAction("Pair Again", true, d, t) { perform { invitation = gateway.createServerInvitation(requireNotNull(item.device.greenhouseId), "Greenhouse ${index + 1}", item.device.id) } }
+                    val version = if (current) studio.junecity.greenhouse.BuildConfig.VERSION_NAME else device.appVersion
+                    PhoneCard(title, listOfNotNull(if (current) role else null, version?.let { "v$it" }).joinToString(" · "),
+                        DashboardIcon.Phone, status, if (!device.enabled) DashboardTokens.Danger else if (current || device.online) DashboardTokens.Green else DashboardTokens.Muted,
+                        menu = when {
+                            current && !enrollment.isStandaloneClient() -> listOf("Use sensors on this phone" to {
+                                secure.saveCloudEnrollment(enrollment.copy(localSensors = true))
+                            })
+                            !current && device.enabled -> listOf("Remove phone" to { perform { gateway.setDeviceEnabled(device.id, false) } })
+                            else -> emptyList()
+                        })
+                } }
+                servers.forEach { item -> key(item.device.id) {
+                    val device = item.device
+                    val house = device.greenhouseId
+                    val selected = !enrollment.isStandaloneClient() && house == enrollment.greenhouseId && device.enabled && !device.communicationSuspended
+                    val title = names[house] ?: "Server · ${device.id.takeLast(8)}"
+                    val status = when {
+                        !device.enabled -> "Revoked"
+                        device.communicationSuspended -> "Disconnected"
+                        device.online -> "Online"
+                        else -> "Offline"
+                    }
+                    val tint = when (status) {
+                        "Online" -> DashboardTokens.Green
+                        "Revoked" -> DashboardTokens.Danger
+                        else -> DashboardTokens.Amber
+                    }
+                    val menu = buildList<Pair<String, () -> Unit>> {
+                        if (device.enabled) {
+                            if (house != null) add("Replace server" to { perform {
+                                invitation = gateway.createServerInvitation(house, names[house] ?: "Greenhouse", device.id)
+                            } })
+                            add((if (device.communicationSuspended) "Reconnect" else "Disconnect") to { perform {
+                                gateway.setDeviceConnected(device.id, device.communicationSuspended)
+                            } })
+                            add("Revoke server" to { perform { gateway.setDeviceEnabled(device.id, false) } })
                         }
                     }
-                    if (item.device.enabled) ServerVersionRow(item, report, d, t) { target ->
-                        gateway.requestServerUpdate(item.device, target)
-                        devices = gateway.devices()
+                    val version = resolveServerVersion(item, report)
+                    val subtitle = listOfNotNull("Server phone", version.label.takeUnless { it == "—" },
+                        "Viewing".takeIf { selected }).joinToString(" · ")
+                    PhoneCard(title, subtitle, DashboardIcon.House, status, tint, menu) {
+                        if (device.enabled) {
+                            if (!selected && house != null && !device.communicationSuspended) TextButton(onClick = {
+                                secure.saveCloudEnrollment(enrollment.copy(greenhouseId = house, localSensors = false))
+                            }) { Text("Use this server", color = DashboardTokens.Amber) }
+                            var softwareOpen by remember { mutableStateOf(false) }
+                            val control = serverUpdateControl(device)
+                            val software = when {
+                                device.requestedUpdateCode != null && device.requestedUpdateCode > (device.appVersionCode ?: 0) -> "Update status"
+                                control?.target != null -> "Update available"
+                                version.comparison == ServerVersion.Older || version.comparison == ServerVersion.Newer -> "Versions differ"
+                                else -> "Software"
+                            }
+                            HorizontalDivider(color = DashboardTokens.PanelEdge)
+                            Row(Modifier.fillMaxWidth().clickable { softwareOpen = !softwareOpen }.heightIn(min = 48.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text(software, Modifier.weight(1f), color = if (software == "Software") DashboardTokens.Muted else DashboardTokens.Amber,
+                                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                if (control?.target != null) Text(device.latestReleaseName ?: "Build ${control.target}",
+                                    color = DashboardTokens.Muted, fontSize = 14.sp)
+                                Text(if (softwareOpen) "  ⌃" else "  ›", color = DashboardTokens.Muted)
+                            }
+                            if (softwareOpen) ServerVersionRow(item, report, d, t) { target ->
+                                gateway.requestServerUpdate(device, target)
+                                devices = gateway.devices()
+                            }
+                        } else if (house != null) TextButton(onClick = { perform {
+                            invitation = gateway.createServerInvitation(house, names[house] ?: "Greenhouse", device.id)
+                        } }) { Text("Pair again", color = DashboardTokens.Amber) }
                     }
-                }
-                DeviceAction("Add Server", true, d, t, Modifier.fillMaxWidth()) {
+                } }
+                if (servers.isEmpty() && loaded) Text("No server phones paired.", color = DashboardTokens.Muted)
+                if (pairingChoices == null && invitation == null) DeviceAction("Pair server phone", true, d, t, Modifier.fillMaxWidth()) {
                     perform {
                         val plan = try { GreenhousePlanCache.refresh(context, enrollment, gateway) }
                             catch (error: CloudApiException) { if (error.statusCode == 404) null else throw error }
@@ -492,6 +581,42 @@ internal fun ServerConnectionStatus(server: RegisteredDevice, verified: Boolean,
     }
     Text(listOfNotNull("Paired · ${server.id.takeLast(8)}", lastSeen?.let { "Last heartbeat $it" }).joinToString(" · "),
         color = Color.White, fontSize = t(17f), fontWeight = FontWeight.Bold)
+}
+
+@Composable
+private fun PhoneCard(
+    title: String, subtitle: String, icon: DashboardIcon, status: String, statusColor: Color,
+    menu: List<Pair<String, () -> Unit>>, content: @Composable () -> Unit = {}
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().background(DashboardTokens.PanelRaised, RoundedCornerShape(16.dp))
+        .padding(horizontal = 14.dp, vertical = 6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(38.dp).background(DashboardTokens.Amber.copy(alpha = .10f), RoundedCornerShape(11.dp)),
+                contentAlignment = Alignment.Center) { DashboardIconView(icon, DashboardTokens.Amber, Modifier.size(21.dp), null) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                if (subtitle.isNotBlank()) Text(subtitle, color = DashboardTokens.Muted, fontSize = 13.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.size(6.dp).background(statusColor, RoundedCornerShape(3.dp)))
+                    Spacer(Modifier.width(5.dp))
+                    Text(status, color = statusColor, fontSize = 12.sp)
+                }
+            }
+            if (menu.isNotEmpty()) Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    DashboardIconView(DashboardIcon.More, DashboardTokens.Muted, Modifier.size(20.dp), "Options for $title")
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = DashboardTokens.PanelRaised) {
+                    menu.forEach { (label, action) -> DropdownMenuItem(text = {
+                        Text(label, color = if (label == "Revoke server" || label == "Remove phone") DashboardTokens.Danger else Color.White)
+                    }, onClick = { menuOpen = false; action() }) }
+                }
+            }
+        }
+        content()
+    }
 }
 
 @Composable
