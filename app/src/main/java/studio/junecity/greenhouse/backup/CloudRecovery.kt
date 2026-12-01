@@ -65,6 +65,7 @@ internal class CloudRecovery(private val context: Context, private val owner: Cl
     fun autoEnabled(id: String) = id in state.getStringSet(enabledKey, emptySet()).orEmpty()
     fun waiting(id: String) = state.getBoolean(key(id, "waiting"), false)
     fun lastSaved(id: String) = state.getLong(key(id, "saved"), 0).takeIf { it > 0 }
+    fun restoredRevision(id: String) = state.getLong(key(id, "restored"), 0)
 
     private suspend fun plan(): GreenhousePlanState {
         guardedOwner()
@@ -205,7 +206,7 @@ internal class CloudRecovery(private val context: Context, private val owner: Cl
         val available = plan()
         val current = status(id)
         check(current.revision == revision && current.revision > 0)
-        check(state.getLong(key(id, "restored"), 0) == revision) { "Restore the latest backup first." }
+        check(restoredRevision(id) == revision) { "Restore the latest backup first." }
         save(id, available, current, true).also { setAuto(id) }
     }
 

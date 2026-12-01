@@ -28,7 +28,7 @@ internal fun CloudRecoveryPanel(owner: CloudEnrollment, allowSaves: Boolean = tr
     var busy by remember(recovery) { mutableStateOf(false) }
     var message by remember(recovery) { mutableStateOf("") }
     var action by remember(recovery) { mutableStateOf("") }
-    var restored by remember(recovery) { mutableStateOf<Pair<String, Long>?>(null) }
+    var restoredRevision by remember(recovery, selected) { mutableLongStateOf(selected?.id?.let(recovery::restoredRevision) ?: 0L) }
     var menu by remember(recovery) { mutableStateOf(false) }
 
     suspend fun runCloud(task: suspend () -> Unit) {
@@ -98,7 +98,7 @@ internal fun CloudRecoveryPanel(owner: CloudEnrollment, allowSaves: Boolean = tr
                     }
                 if ((status?.revision ?: 0L) > 0)
                     TextButton(onClick = { action = "restore" }, enabled = !busy) { Text("Restore from cloud") }
-                if (allowSaves && status?.thisCollector == false && restored == (id to status?.revision))
+                if (allowSaves && status?.thisCollector == false && restoredRevision > 0L && restoredRevision == status?.revision)
                     TextButton(onClick = { action = "replace" }, enabled = !busy) { Text("Back up from this phone") }
             }
         }
@@ -130,7 +130,7 @@ internal fun CloudRecoveryPanel(owner: CloudEnrollment, allowSaves: Boolean = tr
                 when (command) {
                     "restore" -> {
                         val count = recovery.restore(id, expected.revision)
-                        restored = id to expected.revision
+                        restoredRevision = expected.revision
                         onRestored()
                         message = "Greenhouse restored · $count readings merged."
                     }

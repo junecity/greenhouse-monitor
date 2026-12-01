@@ -1,5 +1,10 @@
 # Greenhouse Monitor — Codex project memory (AGENTS.md)
 
+## 2026-11-30 · Live admin recovery status and final 2.50.2 APK
+
+- The live Customers portal and Admin API distinguish Cloud recovery from Server snapshot and project only saved time. Preserved standalone, shared server, and existing fleet features. Verified the exact processed change set, scoped record fixture, 19 configured portal tests, lint/build, deployed Lambda digest, CloudFront HTML and anonymous API denial.
+- Final 2.50.2/code 123 APK SHA-256 `8c66f09e822d4b5149f1dd6abf6236aa3831f52069c32dd6248ad824286ce5fc`, 66,735,138 bytes. Keeps the restored backup revision across opening Settings from Quick Start so explicit takeover doesn't require restoring again. 234 JVM tests and the updated Android restore/persisted revision fixture passed; built with real public AWS deployment values only. No Govee credential backup or physical offline restore test.
+
 ## 2026-11-30 · Live recovery service and Android 2.50.2 candidate
 
 - Deployed only the scoped recovery patch to the byte-verified live API baseline, preserving product catalog, complimentary greenhouse and sensor-count features. The previously assigned CloudFormation service role was used. Reviewed rendered template changed only Lambda code and the recovery flag; the API's unchanged integration referenced the unmodified ARN. Verified Lambda digest, anonymous 401, existing catalog 200, existing `expiresAt` TTL and real paired-server status/save/restore with six isolated fixture records removed afterward.

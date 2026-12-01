@@ -2,6 +2,11 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-11-30 — Live customer recovery status and final Android 2.50.2
+
+- Customers → Cloud backups now labels actual recovery separately from the existing server snapshot. No backup contents are returned to admins.
+- The final signed 2.50.2 APK carries successful restore status from Quick Start into Settings. It passed 234 JVM tests and fresh-phone restore instrumentation. Hash: `8c66f09e822d4b5149f1dd6abf6236aa3831f52069c32dd6248ad824286ce5fc`.
+
 ## 2026-11-30 — Live recovery API and signed Greenhouse Studio 2.50.2 (123)
 
 - Enabled the recovery service on the existing stack. Live paired-server fixture saved and restored setup and readings; anonymous access is denied. No customer records changed. Existing monitoring snapshots are unchanged.

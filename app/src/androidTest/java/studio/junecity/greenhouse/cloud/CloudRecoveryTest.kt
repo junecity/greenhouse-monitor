@@ -73,6 +73,7 @@ class CloudRecoveryTest {
                     it.sensorReadingsSince(sensor, 0).single())
             }
             assertFalse(recovery.autoEnabled(id))
+            assertEquals(3L, CloudRecovery(context, owner, gateway).restoredRevision(id))
         } finally {
             prefs.restore(original)
             if (previous != null) {
