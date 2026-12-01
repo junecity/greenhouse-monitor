@@ -1,5 +1,10 @@
 # Greenhouse Monitor — Codex project memory (AGENTS.md)
 
+## 2026-11-30 · Signed 2.50.1 Quick Start test build and recovery requirements
+
+- Built the Android Quick Start change `e0f2bb7` with the released 2.50.0 Android feature sources in an isolated build copy; excluded the subsequent privacy-link edits and did not stage the pre-existing local source changes. The direct test APK is `build-out/2.50.1-quick-start/greenhouse-studio-2.50.1-android.apk`, code 122. Existing signer, both ARM ABIs and in-place upgrade over 2.50.0 verified. The 232 JVM tests, lint, and seven targeted Android 15 emulator cases passed (320/360 dp, Shelly discovery/Settings and plant presets). No store, website, Drive, remote catalog or physical-phone publication/test.
+- The requested cloud recovery behavior and acceptance checklist are now documented in `docs/AWS_DEPLOYMENT.md`. Keep one setup per greenhouse, seven rolling days of sparse readings, honest offline/last-success status, and optional separately encrypted current Govee key. This is not implemented or deployed; existing live snapshots and local retention are unchanged.
+
 ## 2026-11-30 · Android Quick Start sensor choices
 
 - Sensors and energy uses a compact portrait layout, four equal fuel controls and separate Finish/Skip buttons. A discrete Add sensors chooser keeps Govee entry optional and opens the existing Shelly Bluetooth workflow with live scan progress and a one-press discovery tip. Shelly choices are staged until Finish and saved to the active greenhouse; Settings still saves directly. Very short windows and large accessibility text can scroll to keep controls reachable.

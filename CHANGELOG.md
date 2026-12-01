@@ -2,6 +2,12 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-11-30 — Greenhouse Studio 2.50.1 (122) · Signed Quick Start test APK
+
+- Prepared the compact Quick Start and Shelly scan feedback update as a standalone signed Android APK on top of 2.50.0. The public APK, Android update catalog, and backend are unchanged. APK SHA-256: `9468422065bf6b289cbeaf28ca7a5a1f87fad5448d5bc971e4558316df7015bc`.
+- Testing: 232 JVM tests, lint, building the configured ARM APK, matching signer and SDK/package/ABI checks, in-place installation over 2.50.0, and seven focused Android 15 emulator tests passed, including 320/360 dp layouts, simulated Shelly discovery, Settings add, and existing plant presets. No physical sensors or handset were tested.
+- Recorded the requested lightweight, local-first cloud recovery design, including a rolling week and connection/key handling. It is not part of this APK and was not deployed.
+
 ## 2026-11-30 — Compact Quick Start and Shelly scan feedback
 
 - Added a single optional **Add sensors** control in Sensors and energy. Choose **Scan for Shelly** or **Connect Govee**. The existing Shelly scanner now shows in-progress feedback and how to wake the sensor for discovery. Quick Start saves selected sensors with the active greenhouse only on Finish; Skip leaves staged choices unsaved.
