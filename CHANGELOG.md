@@ -2,6 +2,12 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-11-30 — Customer signup matches Android 2.50.0
+
+- Fixed the live customer identity policy on `greenhouse-monitor-dev` to require at least 10 characters, with no required uppercase letters, lowercase letters, numbers or symbols. The same users, email verification, MFA, account recovery, protections and application release remain in place. The administrator policy was not changed.
+- Verification: the restricted CloudFormation service role applied a change set containing only five in-place password-policy properties and reached UPDATE_COMPLETE. Live readback confirmed the new rule and preserved controls. Seven Android onboarding checks passed. A physical-phone signup and delivery to a customer inbox were not tested.
+- Updated the existing Drive download to the same signed standalone 2.50.0 APK already on the website; no new build or reinstall is needed for this server-only change.
+
 ## 2026-11-28 — Greenhouse Studio 2.49.14 (120) · Electricity history and Shelly display light
 
 - Added Electricity to History with slim selectable daily kWh bars, 7- and 30-day views, and estimated cost when a rate is available. Long cross-date meter gaps appear once with both dates and use a distinct color. Old undated totals remain outside the chart.

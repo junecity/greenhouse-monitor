@@ -154,11 +154,11 @@ Resources:
             Priority: 1
       Policies:
         PasswordPolicy:
-          MinimumLength: 12
-          RequireLowercase: true
-          RequireUppercase: true
-          RequireNumbers: true
-          RequireSymbols: true
+          MinimumLength: 10
+          RequireLowercase: false
+          RequireUppercase: false
+          RequireNumbers: false
+          RequireSymbols: false
       UserPoolAddOns:
         AdvancedSecurityMode: ENFORCED
       UserPoolTags:

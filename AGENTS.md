@@ -1,5 +1,11 @@
 # Greenhouse Monitor — Codex project memory (AGENTS.md)
 
+## 2026-11-30 · Live customer signup password policy
+
+- The existing greenhouse-monitor-dev customer pool now requires at least 10 characters without character-class requirements. Only its five password-policy properties changed, using the stack's restricted CloudFormation service role and a reviewed, no-replacement change set. Email verification, MFA, recovery, threat protection and deletion protection were read back unchanged. The separate admin pool was not modified.
+- The signed 2.50.0 APK already uses the 10-character rule; no new app binary or reinstall is required for this server change. Seven Android onboarding unit tests passed, including exactly 10 ordinary letters and rejection of nine. Live policy readback passed; no real customer registration or device sign-in was performed.
+- Updated the established Drive file in place with the same signed 69,409,514-byte APK already offered on the shop. Verified the Drive filename, byte size, APK MIME type and unchanged file ID; not a ZIP and no change to sharing.
+
 ## 2026-11-28 · Greenhouse Studio 2.49.14 (120) · Electricity history and Shelly light
 
 - History → Electricity observes the selected house’s local or synced plug ledger. Show recorded days and distinct dated multi-day gaps with their full energy. Older undated totals stay separate. The current regional kWh price supplies optional estimated cost.
