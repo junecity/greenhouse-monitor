@@ -1,9 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CustomersPage } from "./pages";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const run = vi.fn().mockResolvedValue({});
+afterEach(cleanup);
 const customer = { accountId: "fixture-customer", email: "owner@example.test", state: "ACTIVE", plan: "FREE", greenhouseCount: 1, serverCount: 1, createdAt: 1, setupComplete: true };
 vi.mock("next/navigation", () => ({ usePathname: () => "/customers/" }));
 vi.mock("./auth-provider", () => ({ useAuth: () => ({ state: "authenticated", signOut: vi.fn() }) }));
@@ -12,12 +13,21 @@ vi.mock("@/hooks/use-admin-api", () => ({
   useAdminQuery: (path: string) => ({ loading: false, error: null, reload: vi.fn(), data:
     path.includes("/session") ? { role: "Owner" } : path.includes("?query=") ? { customers: [customer] } : {
       ...customer, devices: [], alerts: [], entitlement: { plan: "FREE", source: "FREE", videoAccessMode: "DISABLED" },
+      backups: [{ greenhouseId: "fixture-greenhouse", name: "North House backup", mode: "SERVER_SNAPSHOT", lastSavedAt: 1700000300 },
+                { greenhouseId: "fixture-phone-house", name: "Phone-only house", mode: "PHONE_ONLY", lastSavedAt: null }],
       greenhouses: [{ greenhouseId: "fixture-greenhouse", name: "North Greenhouse", serverDeviceId: "fixture-server", enabled: true, online: true, sensorCount: 3 }]
     }
   })
 }));
 
 describe("customer workspace", () => {
+  it("shows a saved server timestamp and distinguishes unprotected phone-only setups", () => {
+    render(<CustomersPage />);
+    expect(screen.getByRole("region", { name: "Cloud backups" })).toBeInTheDocument();
+    expect(screen.getByText("Backed up")).toBeInTheDocument();
+    expect(screen.getByText(/Last backed up.*Server snapshot/)).toBeInTheDocument();
+    expect(screen.getByText("No cloud backup yet")).toBeInTheDocument();
+  });
   it("shows a customer with its server and hides technical account details", () => {
     render(<CustomersPage />);
     fireEvent.click(screen.getByRole("button", { name: /owner@example.test/ }));

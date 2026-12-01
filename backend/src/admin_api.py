@@ -16,6 +16,7 @@ from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 
 from google_play_verifier import GREENHOUSE_SKU, GooglePlayVerificationError, verify_google_play_purchase
+from recovery_backup import last_paired_snapshot
 
 
 table = boto3.resource("dynamodb").Table(os.environ["TABLE_NAME"])
@@ -299,6 +300,7 @@ def customer_detail(account_id: str) -> dict:
         customer = _pending_customer(identity)
         customer["devices"] = []
         customer["greenhouses"] = []
+        customer["backups"] = []
         customer["alerts"] = []
         customer["addOns"] = []
         customer["entitlement"] = _safe_entitlement({
@@ -339,7 +341,7 @@ def customer_detail(account_id: str) -> dict:
     device_by_id = {device.get("deviceId"): device for device in devices}
     for greenhouse_id in sorted(greenhouse_ids):
         greenhouse = table.get_item(Key={"pk": f"GREENHOUSE#{greenhouse_id}", "sk": "METADATA"}, ConsistentRead=True).get("Item", {})
-        if greenhouse.get("accountId") == account_id:
+        if greenhouse.get("accountId") == account_id and greenhouse.get("tenantId") == record["tenantId"]:
             server_device_id = greenhouse.get("serverDeviceId")
             server = device_by_id.get(server_device_id, {})
             greenhouses.append({
@@ -364,6 +366,19 @@ def customer_detail(account_id: str) -> dict:
     ]
     customer["devices"] = devices
     customer["greenhouses"] = greenhouses
+    customer["backups"] = [
+        {"greenhouseId": house["greenhouseId"], "name": house["name"], "mode": "SERVER_SNAPSHOT",
+         "lastSavedAt": last_paired_snapshot(table, account_id, record["tenantId"], house["greenhouseId"])}
+        for house in greenhouses
+    ]
+    plan = next((item for item in inventory if item.get("sk") == "GREENHOUSE_PLAN"
+                 and item.get("tenantId") == record["tenantId"]), {})
+    customer["backups"].extend(
+        {"greenhouseId": row["id"], "name": row.get("name"), "mode": "PHONE_ONLY", "lastSavedAt": None}
+        for row in plan.get("houses", []) if row.get("id") and not row.get("removed")
+        and not row.get("serverGreenhouseId") and not row.get("hostingGreenhouseId")
+        and row["id"] not in greenhouse_ids
+    )
     customer["alerts"] = sorted(alerts, key=lambda value: value["createdAt"], reverse=True)[:25]
     customer["entitlement"] = _safe_entitlement(entitlement_record(account_id))
     return customer

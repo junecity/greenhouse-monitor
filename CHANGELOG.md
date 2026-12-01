@@ -2,6 +2,11 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-11-30 — Customer backup status (local)
+
+- Added a Cloud backups section to each admin customer profile. Paired server status comes from the persisted snapshot timestamp, not device connectivity. Phone-only greenhouse records show no cloud backup yet. Administrators do not receive backup contents or credentials.
+- Added the tested seven-day sampled-history codec only; no new upload or restore API, Android offline status, key backup, or cloud resources. Verified 165 backend tests, 17 portal tests, portal lint and the static build. AWS deployment was blocked by the current root-based session and was not attempted with elevated permissions.
+
 ## 2026-11-30 — Greenhouse Studio 2.50.1 (122) · Signed Quick Start test APK
 
 - Prepared the compact Quick Start and Shelly scan feedback update as a standalone signed Android APK on top of 2.50.0. The public APK, Android update catalog, and backend are unchanged. APK SHA-256: `9468422065bf6b289cbeaf28ca7a5a1f87fad5448d5bc971e4558316df7015bc`.

@@ -1,5 +1,11 @@
 # Greenhouse Monitor — Codex project memory (AGENTS.md)
 
+## 2026-11-30 · Customer cloud-backup status and compact history foundation
+
+- The private admin customer profile lists an owned paired-server snapshot’s real save time, or no cloud backup yet. Planned phone-only houses are listed separately without implying protection. Read only the snapshot identity and timestamp; do not expose setup, sensor data or Govee keys to administrators. Older API responses display status unavailable.
+- Added and tested a recovery history codec with seven rolling days, latest real observation each UTC quarter-hour, 50 sensors, 672 samples per sensor and a 256 KiB compressed cap. A synthetic 50-sensor week was 169,683 bytes. This codec is not connected to uploads, Android restore or key storage. Full customer recovery and the Android offline indicator remain unfinished.
+- Passed 165 backend tests, 17 admin tests, ESLint and the static admin build in the isolated `codex/greenhouse-recovery` tree. AWS read-only access succeeded, but both configured deployer profiles failed because their source was a root login. No AWS writes, resources, or live behavior changes.
+
 ## 2026-11-30 · Signed 2.50.1 Quick Start test build and recovery requirements
 
 - Built the Android Quick Start change `e0f2bb7` with the released 2.50.0 Android feature sources in an isolated build copy; excluded the subsequent privacy-link edits and did not stage the pre-existing local source changes. The direct test APK is `build-out/2.50.1-quick-start/greenhouse-studio-2.50.1-android.apk`, code 122. Existing signer, both ARM ABIs and in-place upgrade over 2.50.0 verified. The 232 JVM tests, lint, and seven targeted Android 15 emulator cases passed (320/360 dp, Shelly discovery/Settings and plant presets). No store, website, Drive, remote catalog or physical-phone publication/test.

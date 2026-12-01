@@ -325,12 +325,26 @@ class AdminDataTests(unittest.TestCase):
             "serverDeviceId": "server-12345678", "enabled": True,
             "createdAt": 1700000000,
         }
+        self.fake.items[("GREENHOUSE#greenhouse-12345678", "BACKUP")] = {
+            "greenhouseId": "greenhouse-12345678", "accountId": "account-12345678",
+            "tenantId": "tenant-12345678", "updatedAt": 1700000300,
+            "backupJson": "never include setup or readings in admin responses",
+        }
+        self.fake.query_items.append({"sk": "GREENHOUSE_PLAN", "tenantId": "tenant-12345678", "houses": [
+            {"id": "phone-only-house", "name": "Phone-only house"},
+            {"id": "removed-house", "name": "Removed house", "removed": True},
+        ]})
 
         result = admin_api.customer_detail("account-12345678")
 
         self.assertEqual(1, len(result["greenhouses"]))
         self.assertEqual("server-12345678", result["greenhouses"][0]["serverDeviceId"])
         self.assertFalse(result["greenhouses"][0]["enabled"])
+        self.assertEqual(result["backups"], [
+            {"greenhouseId": "greenhouse-12345678", "name": "North House", "mode": "SERVER_SNAPSHOT", "lastSavedAt": 1700000300},
+            {"greenhouseId": "phone-only-house", "name": "Phone-only house", "mode": "PHONE_ONLY", "lastSavedAt": None},
+        ])
+        self.assertNotIn("backupJson", json.dumps(result))
 
     def test_support_can_revoke_device_but_cannot_grant_premium(self):
         principal = admin_api.AdminPrincipal("support", "support@example.test", "Support")
