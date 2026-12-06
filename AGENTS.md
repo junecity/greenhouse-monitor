@@ -1,5 +1,9 @@
 # Greenhouse Monitor — Codex project memory (AGENTS.md)
 
+## 2026-12-06 · Greenhouse-wide temperature trend warnings
+
+- Evaluate recent movement within the collecting greenhouse even when the weather or matching historical days are missing. Require at least two fresh sensors and a strict majority for a shared warning. The collector and viewer use the existing quiet channel. Upgrade both ends for shared reports.
+
 ## 2026-12-01 · Greenhouse Studio 2.50.3 (124) · Android action styling
 
 - Apply greenhouseColors to Compose entry points. Cloud recovery keeps save, restore and collector eligibility checks while displaying a filled amber primary action. Emulator regression checks sample the actual rendered button colors.

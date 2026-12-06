@@ -44,9 +44,15 @@ internal object TemperatureTrendNotices {
         if (expires <= now) return
 
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Temperature trend warnings", NotificationManager.IMPORTANCE_LOW))
-        val title = if (selected.any { it.minutesToLimit != null }) "Temperature approaching a limit"
+        val shared = selected.filter { it.sharedMovement }
+        val title = if (shared.isNotEmpty()) {
+            if (shared.first().cooling) "Greenhouse cooling steadily" else "Greenhouse warming steadily"
+        } else if (selected.any { it.minutesToLimit != null }) "Temperature approaching a limit"
             else "Unusual greenhouse temperature"
-        val summary = if (selected.size == 1) "${report.name} · ${selected.first().name}"
+        val summary = if (shared.isNotEmpty()) {
+            val check = if (shared.first().cooling) "Check the heat" else "Check ventilation"
+            "${report.name} · ${shared.size} sensors · $check"
+        } else if (selected.size == 1) "${report.name} · ${selected.first().name}"
             else "${report.name} · ${selected.size} sensors"
         val details = selected.take(5).joinToString("\n") { "${it.name} · ${it.description(fahrenheit)}" } +
             if (selected.size > 5) "\nOpen to see all ${selected.size} sensors." else ""
@@ -99,8 +105,14 @@ internal fun trendDegrees(value: Double, fahrenheit: Boolean) =
 
 internal fun TemperatureDeparture.description(fahrenheit: Boolean): String {
     val actual = trendDegrees(temperature, fahrenheit)
-    val range = "${trendDegrees(typicalLow, fahrenheit)}–${trendDegrees(typicalHigh, fahrenheit)}"
+
     val direction = if (cooling) "cooler" else "warmer"
     val projection = minutesToLimit?.let { " Could reach ${trendDegrees(limit, fahrenheit)} in about $it min at this rate." }.orEmpty()
+    if (sharedMovement) {
+        val earlier = recent.first()
+        val minutes = (time - earlier.first) / 60_000
+        return "${trendDegrees(earlier.second, fahrenheit)} to $actual in $minutes min.$projection"
+    }
+    val range = "${trendDegrees(requireNotNull(typicalLow), fahrenheit)}–${trendDegrees(requireNotNull(typicalHigh), fahrenheit)}"
     return "$actual, $direction than the usual $range.$projection"
 }

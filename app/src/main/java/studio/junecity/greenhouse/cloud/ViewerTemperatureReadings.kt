@@ -96,9 +96,9 @@ internal suspend fun AuthenticatedCloudGateway.viewerReadingCheck(
         if (!climateNeeded && !trendNeeded && !plantNeeded) continue
         try {
             val snapshot = temperatureBackup(requireNotNull(source.device.greenhouseId))
-            if (trendNeeded) {
+            if (trendNeeded && snapshot != null) {
                 runCatching {
-                    val report = snapshot?.let { trendSnapshot(source, it, System.currentTimeMillis()) }
+                    val report = trendSnapshot(source, snapshot, System.currentTimeMillis())
                     secure.withCurrentEnrollment(enrollment) {
                         if (report?.departures.isNullOrEmpty()) TemperatureTrendNotices.clear(context, key)
                         else TemperatureTrendNotices.show(context, key, requireNotNull(report), delivery, prefs.temperatureFahrenheit)

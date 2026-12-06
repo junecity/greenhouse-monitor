@@ -12,7 +12,8 @@ import studio.junecity.greenhouse.data.LiveWeatherProvider
 import studio.junecity.greenhouse.data.TREND_FRESHNESS
 import studio.junecity.greenhouse.data.TEMPERATURE_TREND_BUILD
 import studio.junecity.greenhouse.data.TemperatureDeparture
-import studio.junecity.greenhouse.data.temperatureDeparture
+import studio.junecity.greenhouse.data.greenhouseDepartures
+import studio.junecity.greenhouse.data.hasTrendMajority
 import studio.junecity.greenhouse.data.trendHistoryWindows
 import studio.junecity.greenhouse.model.GoveeSensor
 import studio.junecity.greenhouse.model.WeatherReading
@@ -30,19 +31,25 @@ internal data class GreenhouseTrend(val name: String, val departures: List<Tempe
 
     fun current(sensors: List<GoveeSensor>, now: Long, low: Double, high: Double): GreenhouseTrend {
         val fresh = sensors.filter { it.isFresh(now) }.associateBy { it.id }
-        return copy(departures = departures.filter { row ->
+        val active = departures.filter { row ->
             val sensor = fresh[row.sensorId]
             val latest = sensor?.temperatureF
             sensor != null && latest != null && row.time >= now - TREND_FRESHNESS &&
                 row.time <= sensor.updatedAtEpochMs && latest > low && latest < high &&
-                (if (row.cooling) latest < row.typicalLow - 2 else latest > row.typicalHigh + 2)
-        })
+                (if (row.sharedMovement) {
+                    row.limit == (if (row.cooling) low else high) &&
+                        (if (row.cooling) latest <= row.temperature + 0.5 else latest >= row.temperature - 0.5)
+                } else if (row.cooling) latest < requireNotNull(row.typicalLow) - 2
+                else latest > requireNotNull(row.typicalHigh) + 2)
+        }
+        val includeShared = hasTrendMajority(active.count { it.sharedMovement }, fresh.size)
+        return copy(departures = active.filter { includeShared || !it.sharedMovement })
     }
 
     fun toJson() = JSONObject().put("name", name).put("sensors", JSONArray().apply {
         departures.forEach { row ->
             put(JSONObject().put("id", row.sensorId).put("name", row.name).put("time", row.time)
-                .put("temp", row.temperature).put("low", row.typicalLow).put("high", row.typicalHigh)
+                .put("sharedMovement", row.sharedMovement).put("temp", row.temperature).put("low", row.typicalLow).put("high", row.typicalHigh)
                 .put("outside", row.outside).put("days", row.similarDays).put("cooling", row.cooling)
                 .put("minutes", row.minutesToLimit).put("limit", row.limit)
                 .put("recent", JSONArray().apply {
@@ -64,7 +71,9 @@ internal data class GreenhouseTrend(val name: String, val departures: List<Tempe
                 val outside = row.optDouble("outside")
                 val limit = row.optDouble("limit")
                 val days = row.optInt("days")
-                if (!listOf(temp, low, high, outside, limit).all(Double::isFinite) || low > high || days !in 3..7)
+                val shared = row.optBoolean("sharedMovement") && days == 0
+                if (!temp.isFinite() || !limit.isFinite() ||
+                    (!shared && (!listOf(low, high, outside).all(Double::isFinite) || low > high || days !in 3..7)))
                     return@mapNotNull null
                 val points = row.optJSONArray("recent")
                 val recent = (0 until minOf(points?.length() ?: 0, 25)).mapNotNull point@{ i ->
@@ -73,8 +82,9 @@ internal data class GreenhouseTrend(val name: String, val departures: List<Tempe
                     val value = pair.optDouble(1)
                     if (at in (time - 3_600_000L)..time && value.isFinite()) at to value else null
                 }.distinctBy { it.first }.sortedBy { it.first }
-                TemperatureDeparture(id, row.optString("name", id).take(64), time, temp, low, high,
-                    outside, days, row.optBoolean("cooling"), row.optInt("minutes").takeIf { it in 1..60 }, limit, recent)
+                if (shared && recent.size < 3) return@mapNotNull null
+                TemperatureDeparture(id, row.optString("name", id).take(64), time, temp, low.takeIf(Double::isFinite), high.takeIf(Double::isFinite),
+                    outside.takeIf(Double::isFinite), days, row.optBoolean("cooling"), row.optInt("minutes").takeIf { it in 1..60 }, limit, recent)
             }.distinctBy { it.sensorId }
             return GreenhouseTrend(json.optString("name", "Greenhouse").take(80), departures)
         }
@@ -125,17 +135,15 @@ internal suspend fun monitorTemperatureTrends(
                 }
                 val current = weather
                 val evaluatedAt = System.currentTimeMillis()
-                val active = if (collector != null && current != null && sensors.isNotEmpty()) {
+                val active = if (collector != null && sensors.isNotEmpty()) {
                     val grouped = inventory.load().filter { it.isFresh(evaluatedAt) }.groupBy { prefs.sensorHouse(it) }
                     val history = HistoryStore(context, suffix).use {
                         it.temperatureTrendReadings(trendHistoryWindows(current, evaluatedAt))
                     }
                     houses.filter { it.isMonitoring(evaluatedAt) }.associate { house ->
                         val limits = prefs.forAlertsIn(house.id)
-                        val departures = grouped[house.id].orEmpty().mapNotNull { sensor ->
-                            temperatureDeparture(sensor, history[sensor.id].orEmpty(), current, evaluatedAt,
-                                limits.lowTemperatureF, limits.highTemperatureF)
-                        }
+                        val departures = greenhouseDepartures(grouped[house.id].orEmpty(), history, current,
+                            evaluatedAt, limits.lowTemperatureF, limits.highTemperatureF)
                         house.id to GreenhouseTrend(house.name, departures)
                     }
                 } else emptyMap()

@@ -2,6 +2,12 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-12-06 — Greenhouse Studio 2.50.4 (125) · Earlier cooling and warming warnings
+
+- A sustained rise or fall across most reporting sensors can warn before an individual reaches its configured limit. The detector uses matching outdoor conditions and prior days when available and is more sensitive close to a limit. The warning names the greenhouse, shows contributing readings and offers an estimated time to the limit where supported.
+
+- Passed 240 JVM tests, Android lint and eight Android alert instrumentation tests. The emulator posted quiet collector and paired-viewer warnings for both directions using simulated observations. Verified in-place installation over the signed 2.50.3 shop APK. Real sensor delivery and the exact furnace incident were not replayed.
+
 ## 2026-12-01 — Greenhouse Studio 2.50.3 (124) · Android action colors and cloud backup controls
 
 - Use the shared amber theme for app actions, dialog buttons and widget setup. Sensor labels and the twilight legend use colors outside the purple range.

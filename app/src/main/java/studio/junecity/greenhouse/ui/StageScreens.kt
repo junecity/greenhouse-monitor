@@ -437,7 +437,7 @@ private enum class SettingsCategory(val icon:DashboardIcon,val label:String?=nul
             if (news) androidx.compose.material3.AlertDialog(onDismissRequest = { news = false },
                 containerColor = DashboardTokens.PanelRaised,
                 title = { Text("What’s new", color = Color.White) },
-                text = { Text("Open Settings → Greenhouses to add or rename a greenhouse. To switch while monitoring, tap the greenhouse name on the dashboard.", color = DashboardTokens.White) },
+                text = { Text("Get a quiet heads-up when several sensors show the greenhouse cooling or warming steadily. Tap the warning to see the readings. Find Temperature trend warnings in Settings → Alerts.", color = DashboardTokens.White) },
                 confirmButton = { PanelAction("Done") { news = false } })
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 PanelAction("What’s new") { news = true }

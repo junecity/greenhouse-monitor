@@ -19,6 +19,10 @@ import org.junit.Before
 import org.junit.Test
 import studio.junecity.greenhouse.settings.CloudEnrollment
 import studio.junecity.greenhouse.settings.SecureSettingsStore
+import studio.junecity.greenhouse.data.greenhouseDepartures
+import studio.junecity.greenhouse.model.GoveeSensor
+import studio.junecity.greenhouse.model.HistoryReading
+import studio.junecity.greenhouse.model.NotificationPreferences
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -310,6 +314,28 @@ class CloudAlertWorkerTest {
         assertEquals(setOf("bench"), TemperatureTrendNotices.read(context, key)?.stages?.keys)
         poll(now - 1_000, emptyList())
         assertNull(TemperatureTrendNotices.read(context, key))
+
+        for ((offset, start) in listOf(800L to 70.0, 500L to 58.0)) {
+            val at = now - offset
+            val sensors = listOf("roof", "bench").map { GoveeSensor(it, "H5179", it, 64.0, 80.0, true, at) }
+            val records = sensors.associate { s -> s.id to listOf(
+                HistoryReading(s.id, s.name, start, 80.0, at - 30 * 60_000),
+                HistoryReading(s.id, s.name, (start + 64) / 2, 80.0, at - 15 * 60_000)
+            ) }
+            val report = GreenhouseTrend("Main Greenhouse", greenhouseDepartures(sensors, records, null, at, 55.0, 95.0))
+            assertEquals(2, report.departures.size)
+            TemperatureTrendNotices.show(context, "local/main", report, NotificationPreferences(), true)
+            health.put("temperatureTrend", report.toJson())
+            poll(at, sensors.map { it.id })
+            val title = if (start > 64) "Greenhouse cooling steadily" else "Greenhouse warming steadily"
+            val notices = notifications.activeNotifications.filter { it.notification.channelId == "greenhouse_temperature_trend" }
+            assertEquals(setOf("temperature-trend:local/main", "temperature-trend:$key"), notices.map { it.tag }.toSet())
+            assertTrue(notices.all { it.notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE) == title })
+            assertEquals(report, TemperatureTrendNotices.read(context, key))
+            TemperatureTrendNotices.clear(context, "local/main")
+            poll(at + 1, listOf("roof"))
+            assertNull(TemperatureTrendNotices.read(context, key))
+        }
         assertTrue(ClientTemperatureAlarms.active(context, owner).isEmpty())
     }
 

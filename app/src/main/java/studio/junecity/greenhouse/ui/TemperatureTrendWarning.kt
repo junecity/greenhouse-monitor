@@ -54,7 +54,8 @@ internal fun TemperatureTrendWarning(key: String, fahrenheit: Boolean, onDismiss
                         .padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(row.name, color = DashboardTokens.White, fontWeight = FontWeight.Bold)
                         Text(row.description(fahrenheit), color = DashboardTokens.Amber)
-                        Text("${trendDegrees(row.outside, fahrenheit)} outside · ${row.similarDays} similar days",
+                        val outside = row.outside?.let { "${trendDegrees(it, fahrenheit)} outside · " }.orEmpty()
+                        Text(outside + if (row.sharedMovement) "Multiple sensors moving together" else "${row.similarDays} similar days",
                             color = DashboardTokens.Muted, fontSize = 13.sp)
                         if (row.recent.size >= 2) DepartureChart(row)
                     }
@@ -70,18 +71,18 @@ internal fun TemperatureTrendWarning(key: String, fahrenheit: Boolean, onDismiss
 private fun DepartureChart(row: TemperatureDeparture) {
     val start = row.recent.first().first
     val duration = (row.recent.last().first - start).coerceAtLeast(1)
-    val lower = minOf(row.typicalLow, row.recent.minOf { it.second }) - 1
-    val upper = maxOf(row.typicalHigh, row.recent.maxOf { it.second }) + 1
+    val lower = minOf(row.typicalLow ?: row.temperature, row.recent.minOf { it.second }) - 1
+    val upper = maxOf(row.typicalHigh ?: row.temperature, row.recent.maxOf { it.second }) + 1
     Canvas(Modifier.fillMaxWidth().height(70.dp).clip(RoundedCornerShape(6.dp))
         .background(DashboardTokens.Background)
-        .semantics { contentDescription = "Recent sensor readings with the usual temperature range shaded" }) {
+        .semantics { contentDescription = "Recent sensor temperatures" }) {
         fun y(temp: Double) = size.height * ((upper - temp) / (upper - lower)).toFloat()
         fun point(sample: Pair<Long, Double>) =
             Offset(size.width * ((sample.first - start).toDouble() / duration).toFloat(), y(sample.second))
 
-        drawRect(DashboardTokens.Blue.copy(alpha = 0.22f), topLeft = Offset(0f, y(row.typicalHigh)),
+        if (row.typicalLow != null && row.typicalHigh != null) drawRect(DashboardTokens.Blue.copy(alpha = 0.22f), topLeft = Offset(0f, y(row.typicalHigh)),
             size = Size(size.width, y(row.typicalLow) - y(row.typicalHigh)))
         row.recent.zipWithNext().forEach { (a, b) -> drawLine(DashboardTokens.Amber, point(a), point(b), 2.dp.toPx()) }
     }
-    Text("Blue band shows usual temperature", color = DashboardTokens.Muted, fontSize = 12.sp)
+    if (!row.sharedMovement) Text("Blue band shows usual temperature", color = DashboardTokens.Muted, fontSize = 12.sp)
 }

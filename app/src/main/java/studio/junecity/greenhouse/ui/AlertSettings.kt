@@ -74,7 +74,7 @@ internal fun AlertSettings(state: GreenhouseUiState, onPrefs: ((AppPreferences) 
             AlertSwitch("Temperature trend warnings", state.preferences.notifications.temperatureTrendWarnings) { enabled ->
                 onPrefs { it.copy(notifications = it.notifications.copy(temperatureTrendWarnings = enabled)) }
             }
-            Text("Compare each sensor with similar times and outdoor conditions. Warnings begin after enough matching history.",
+            Text("Compare each sensor with similar times and outdoor conditions. A sustained rise or drop across most reporting sensors can also give an early warning.",
                 color = DashboardTokens.Muted, fontSize = 13.sp)
             if (viewer && enrollment != null) CriticalSoundSettings(enrollment)
             else LocalAlertDelivery(state.preferences.notifications, onPrefs)

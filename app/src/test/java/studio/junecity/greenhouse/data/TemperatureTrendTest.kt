@@ -45,8 +45,8 @@ class TemperatureTrendTest {
         requireNotNull(result)
         assertEquals("Old Green Top", result.name)
         assertTrue(result.cooling)
-        assertEquals(72.0, result.typicalLow, 0.0)
-        assertEquals(76.0, result.typicalHigh, 0.0)
+        assertEquals(72.0, requireNotNull(result.typicalLow), 0.0)
+        assertEquals(76.0, requireNotNull(result.typicalHigh), 0.0)
         assertEquals(36, result.minutesToLimit)
         assertEquals(listOf(69.0, 66.0, 64.0), result.recent.map { it.second })
     }
@@ -87,5 +87,48 @@ class TemperatureTrendTest {
         assertNull(temperatureDeparture(sample, training(2) + cool, weather(), now, 55.0, 95.0))
         assertNull(temperatureDeparture(sample, training().map { it.copy(sensorId = "bench") } + cool, weather(), now, 55.0, 95.0))
         assertNull(temperatureDeparture(sample, training() + cool, weather().copy(updatedAtEpochMs = now - 46 * minute), now, 55.0, 95.0))
+    }
+
+    private fun shared(rows: List<HistoryReading>, values: List<Double>, forecast: WeatherReading? = null,
+                       low: Double = 45.0, high: Double = 95.0): List<TemperatureDeparture> {
+        val sensors = values.mapIndexed { index, value -> sensor(value).copy(id = "s$index") }
+        val history = sensors.associate { s -> s.id to rows.map { it.copy(sensorId = s.id) } }
+        return greenhouseDepartures(sensors, history, forecast, now, low, high)
+    }
+
+    @Test fun fiveSensorsCoolingTogetherWarnBeforeTheFurnaceLimitWithoutMatchingWeather() {
+        val reports = shared(recent(-30 to 64.0, -15 to 61.0), listOf(57.0, 58.0, 59.0, 60.0, 64.0))
+        assertEquals(4, reports.size)
+        assertTrue(reports.all { it.cooling && it.sharedMovement && it.outside == null && it.temperature > it.limit })
+        assertEquals(3, reports.first().recent.size)
+        assertNotNull(reports.first().minutesToLimit)
+    }
+
+    @Test fun warmingWithSparseHistoryAndMinorityInTheOppositeDirection() {
+        val reports = shared(recent(-20 to 77.0, -10 to 79.0), listOf(82.0, 81.0, 75.0), weather())
+        assertEquals(2, reports.size)
+        assertTrue(reports.all { !it.cooling && it.outside == 38.0 && it.limit == 95.0 })
+    }
+
+    @Test fun gentleMovementCloseToALimitWarnsInBothDirections() {
+        val cool = shared(recent(-30 to 53.0, -15 to 52.2), listOf(51.5, 51.3))
+        val warm = shared(recent(-30 to 89.0, -15 to 89.8), listOf(90.6, 91.0))
+        assertEquals(2, cool.size)
+        assertEquals(2, warm.size)
+    }
+
+    @Test fun routineDaytimeOrNighttimeMovementWithinLearnedBandStaysQuiet() {
+        assertTrue(shared(training() + recent(-30 to 78.0, -15 to 76.0), listOf(74.0, 74.0), weather()).isEmpty())
+        assertTrue(shared(training() + recent(-30 to 70.0, -15 to 72.0), listOf(74.0, 74.0), weather()).isEmpty())
+    }
+
+    @Test fun sharedWarningNeedsMajorityContinuityAndMultipleIndependentObservations() {
+        val falling = recent(-30 to 67.0, -15 to 64.0)
+        assertTrue(shared(falling, listOf(60.0, 60.0, 67.0, 67.0)).isEmpty())
+        assertTrue(shared(falling, listOf(45.0, 44.0)).isEmpty())
+        assertTrue(shared(recent(-35 to 70.0, -30 to 65.0), listOf(57.0, 56.0)).isEmpty())
+        assertTrue(shared(recent(-30 to 68.0, -15 to 68.0), listOf(57.0, 56.0)).isEmpty())
+        val same = sensor(60.0)
+        assertTrue(greenhouseDepartures(listOf(same, same), mapOf("top" to falling), null, now, 45.0, 95.0).isEmpty())
     }
 }
