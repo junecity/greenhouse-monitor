@@ -2,9 +2,14 @@ package studio.junecity.greenhouse.ui
 
 import androidx.core.view.descendants
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -43,22 +48,26 @@ class OnboardingAndTutorialsTest {
 
     @Test fun everyBundledTutorialPlaysFromTheFreeLibrary() {
         compose.activityRule.scenario.onActivity {
-            it.setContent { VideoTutorials(Modifier.fillMaxSize()) }
+            it.setContent { Box(Modifier.size(354.dp, 154.dp)) { VideoTutorials() } }
         }
-        for (tutorial in tutorialTopics) {
-            compose.onNodeWithText(tutorial.title).performScrollTo().performClick()
-            compose.onNodeWithText("Close").assertIsDisplayed()
-            compose.waitUntil(10000) {
-                compose.runOnIdle {
-                    android.view.inspector.WindowInspector.getGlobalWindowViews()
-                        .filterIsInstance<android.view.ViewGroup>()
-                        .flatMap { it.descendants.toList() }
-                        .filterIsInstance<android.widget.VideoView>()
-                        .any { it.isPlaying && it.currentPosition > 0 }
+        for (section in tutorialSections) {
+            compose.onNodeWithText(section.title).performScrollTo().performClick()
+            for (tutorial in section.lessons) {
+                compose.onNode(hasText(tutorial.title) and hasClickAction()).performScrollTo().performClick()
+                compose.onNodeWithText("Close").assertIsDisplayed()
+                compose.waitUntil(10000) {
+                    compose.runOnIdle {
+                        android.view.inspector.WindowInspector.getGlobalWindowViews()
+                            .filterIsInstance<android.view.ViewGroup>()
+                            .flatMap { it.descendants.toList() }
+                            .filterIsInstance<android.widget.VideoView>()
+                            .any { it.isPlaying && it.currentPosition > 0 }
+                    }
                 }
+                compose.onNodeWithText("Close").performClick()
+                compose.onNodeWithText("Tutorials").assertIsDisplayed()
             }
-            compose.onNodeWithText("Close").performClick()
-            compose.onNodeWithText("Tutorials").assertIsDisplayed()
+            compose.onNodeWithText("‹ Sections").performClick()
         }
     }
 
@@ -73,7 +82,7 @@ class OnboardingAndTutorialsTest {
             }
         }
         compose.onNodeWithText("Tutorials").assertIsDisplayed()
-        compose.onNodeWithText("Add and place sensors").assertIsDisplayed()
+        compose.onNodeWithText("Connect & place sensors").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Live View").performClick()
         compose.onNodeWithText("Tutorials").assertIsDisplayed()
         compose.onNodeWithText("Test camera feed").assertDoesNotExist()

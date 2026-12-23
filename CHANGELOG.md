@@ -2,6 +2,12 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-12-22 — Greenhouse Studio 2.50.6 (127) · Dashboard tutorial sections
+
+- The Tutorials card organizes 21 videos into five sections. Open a section, play a lesson, and return to the same list. The first section includes the Android installation walkthrough previously published with the project.
+- The signed APK installed over 2.50.5 on an Android 15 emulator. All 243 JVM tests passed, lint reported zero errors, and three onboarding/tutorial cases passed, including playback of every lesson from a landscape card measuring 354 × 154 dp. Physical handset rendering and speaker playback were not verified. The attempted new Shelly Wi-Fi narration was blocked by the audio service. The released lesson uses its existing audio.
+- The shop shows one APK in bundle v8. The existing Drive file was updated in place.
+
 ## 2026-12-22 — Greenhouse Studio 2.50.5 (126) · Shelly H&T Gen3 Wi-Fi preview
 
 - Settings → Devices → Add Shelly Wi-Fi sensor pairs a Gen3 H&T with the selected greenhouse. Standalone and paired viewers can add a sensor beside the existing Bluetooth and Govee sensors. Android configures the unit locally, disables Shelly Cloud, and provisions direct reporting to Greenhouse Studio with a per-sensor credential.

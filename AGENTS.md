@@ -1,5 +1,10 @@
 # Greenhouse Monitor — Codex project memory (AGENTS.md)
 
+## 2026-12-22 · Dashboard tutorial picker
+
+- Keep five sections in first-run order, from installation and greenhouse setup through sensors, alerts and everyday use. Show section and lesson navigation inside the dashboard card. Closing a video returns to its section. Use the approved minimalist preview before implementing further proposed redesigns when Andre requests one.
+- Use conversational tutorial narration and listen in context before replacing a recording. The Shelly Wi-Fi recording in 2.50.6 is the previously released take.
+
 ## 2026-12-22 · Shelly H&T Gen3 direct Wi-Fi preview
 
 - Add the Wi-Fi option beside Shelly Bluetooth in Settings → Devices → Sensors. Pair to the selected greenhouse under the same account in standalone, paired viewer, or greenhouse server mode. The phone joins the sensor setup network once, configures local Wi-Fi and disables Shelly Cloud. The sensor uses its own credential and TLS WebSocket to send temperature and humidity directly to the Greenhouse Studio backend.
