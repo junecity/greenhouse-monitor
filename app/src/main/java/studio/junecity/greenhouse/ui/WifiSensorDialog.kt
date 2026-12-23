@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -28,7 +29,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -64,6 +67,7 @@ internal fun WifiSensorDialog(
     var password by remember { mutableStateOf("") }
     var pairing by remember { mutableStateOf<WifiSensorPairing?>(null) }
     var step by remember { mutableStateOf(WifiSetupStep.Details) }
+    var passwordVisible by remember(ssid, choosingNetwork, step) { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var offerManual by remember { mutableStateOf(false) }
     var manual by remember { mutableStateOf(false) }
@@ -216,7 +220,13 @@ internal fun WifiSensorDialog(
                         }
                         OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), enabled = editable,
                             label = { Text("Wi-Fi password") }, singleLine = true, colors = wifiSensorFieldColors(),
-                            visualTransformation = PasswordVisualTransformation())
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                            trailingIcon = {
+                                TextButton(enabled = editable, onClick = { passwordVisible = !passwordVisible }) {
+                                    Text(if (passwordVisible) "Hide" else "Show", color = DashboardTokens.Amber)
+                                }
+                            },
+                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation())
                     }
                     WifiSetupStep.WakeSensor -> {
                         val instructions = if (manual) "Join the ShellyHTG3 network in Wi-Fi settings, then come back here."

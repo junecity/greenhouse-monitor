@@ -2,6 +2,11 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-12-22 — Greenhouse Studio 2.50.11 (132) · Shelly Wi-Fi password visibility
+
+- The Wi-Fi password starts masked. The field’s Show and Hide actions let users check the password without changing it. Use the password keyboard in both states. Mask the field again when changing networks or leaving the setup step.
+- Verified masked → visible → masked on Android 15 and confirmed that the same password reached the simulated sensor configuration. The signed APK installed over 2.50.10. All 243 JVM tests passed and lint reported zero errors. Published the signed APK to the existing Google Drive file only.
+
 ## 2026-12-22 — Greenhouse Studio 2.50.10 (131) · Shelly Wi-Fi network picker
 
 - Choose Wi-Fi network lists nearby 2.4 GHz networks in Shelly sensor setup. Enter the password after choosing the greenhouse network. Manually enter a hidden network or skip the Android permission needed for scanning.

@@ -7,6 +7,8 @@ import android.graphics.Bitmap
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import okhttp3.MediaType.Companion.toMediaType
@@ -173,7 +175,17 @@ class WifiSensorDialogTest {
             compose.onNodeWithText("Enter manually").performClick()
             compose.onNodeWithText("Wi-Fi network name").performScrollTo().performTextInput("Greenhouse")
         }
-        compose.onNodeWithText("Wi-Fi password").performScrollTo().performTextInput("greenhouse-fixture")
+        val password = compose.onNodeWithText("Wi-Fi password")
+        password.performScrollTo().performTextInput("greenhouse-fixture")
+        if (pickScannedNetwork) {
+            val original = AnnotatedString("greenhouse-fixture")
+            val masked = AnnotatedString("•".repeat(original.length))
+            password.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, masked))
+            compose.onNodeWithText("Show").performClick()
+            password.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, original))
+            compose.onNodeWithText("Hide").performClick()
+            password.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, masked))
+        }
         compose.onNodeWithText("Continue").performClick()
         compose.waitUntil(5_000) {
             compose.onAllNodesWithText("Connect sensor").fetchSemanticsNodes().isNotEmpty()
