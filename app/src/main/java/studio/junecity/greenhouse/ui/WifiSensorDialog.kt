@@ -1,7 +1,13 @@
 package studio.junecity.greenhouse.ui
 
+import android.Manifest
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +19,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,13 +31,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import studio.junecity.greenhouse.cloud.AuthenticatedCloudGateway
 import studio.junecity.greenhouse.cloud.CloudApiException
 import studio.junecity.greenhouse.cloud.WifiSensorPairing
 import studio.junecity.greenhouse.cloud.WifiSensorSetup
+import studio.junecity.greenhouse.cloud.WifiSetupNetworkUnavailable
 import studio.junecity.greenhouse.cloud.wifiSensorId
+
+private enum class WifiSetupStep { Details, Preparing, WakeSensor, Connecting, Waiting, Connected }
 
 @Composable
 internal fun WifiSensorDialog(
@@ -39,6 +50,7 @@ internal fun WifiSensorDialog(
     houseName: String,
     onClose: () -> Unit,
     onChanged: () -> Unit,
+    configureSensor: suspend (Context, WifiSensorPairing, String, String, Boolean) -> Unit = WifiSensorSetup::configure,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -46,119 +58,212 @@ internal fun WifiSensorDialog(
     var ssid by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var pairing by remember { mutableStateOf<WifiSensorPairing?>(null) }
-    var configured by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
+    var step by remember { mutableStateOf(WifiSetupStep.Details) }
     var status by remember { mutableStateOf<String?>(null) }
+    var offerManual by remember { mutableStateOf(false) }
+    var manual by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
+    var connection by remember { mutableStateOf<Job?>(null) }
+    val dismiss = {
+        if (step == WifiSetupStep.Waiting) onChanged()
+        onClose()
+    }
 
-    fun refresh(ticket: WifiSensorPairing) {
+    fun prepare() {
+        status = null
+        step = WifiSetupStep.Preparing
         scope.launch {
-            busy = true
             try {
-                repeat(6) { attempt ->
-                    if (attempt > 0) delay(4_000)
-                    val sensors = gateway.listWifiSensors(houseId, houseId)
-                    val sensor = sensors.firstOrNull { it.id == wifiSensorId(ticket.id) }
-                    if (sensor?.updatedAtEpochMs?.let { it > 0 } == true) {
-                        onChanged()
-                        onClose()
-                        return@launch
-                    }
-                    if (sensor == null) {
-                        pairing = null
-                        configured = false
-                        status = "Setup expired. Start again."
-                        return@launch
-                    }
+                if (pairing == null) pairing = gateway.pairWifiSensor(houseId, name.trim(), "Unassigned")
+                step = WifiSetupStep.WakeSensor
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: CloudApiException) {
+                step = WifiSetupStep.Details
+                status = if (error.statusCode == 403) "Open an active greenhouse and try again."
+                    else "Wi-Fi sensor setup is unavailable. Try again."
+            } catch (_: Exception) {
+                step = WifiSetupStep.Details
+                status = "Check your internet connection and try again."
+            }
+        }
+    }
+
+    fun connect() {
+        if (step != WifiSetupStep.WakeSensor) return
+        val ticket = checkNotNull(pairing)
+        step = WifiSetupStep.Connecting
+        status = null
+        connection = scope.launch {
+            try {
+                configureSensor(context, ticket, ssid.trim(), password, manual)
+                password = ""
+                checking = true
+                step = WifiSetupStep.Waiting
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                step = WifiSetupStep.WakeSensor
+                offerManual = true
+                status = when (error) {
+                    is WifiSetupNetworkUnavailable -> "Couldn’t connect. Keep the sensor in setup mode and approve Android’s prompt."
+                    is SecurityException -> "Android couldn’t connect to the sensor. Try manual setup."
+                    is IllegalStateException -> error.message
+                    else -> "Couldn’t reach the sensor. Wake it and try again."
                 }
-                onChanged()
-                status = "Waiting for the first reading. It can take a few minutes."
+            }
+        }
+    }
+
+    LaunchedEffect(step) {
+        if (step != WifiSetupStep.Waiting) return@LaunchedEffect
+        val sensorId = wifiSensorId(checkNotNull(pairing).id)
+        var reachedServer = false
+        repeat(12) { attempt ->
+            if (attempt > 0) delay(5_000)
+            val sensors = try {
+                gateway.listWifiSensors(houseId, houseId)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                status = "Reconnect your phone to the internet and check again."
-            } finally {
-                busy = false
+                // On single-radio phones the normal internet connection may still be coming back.
+                return@repeat
+            }
+            reachedServer = true
+            val sensor = sensors.firstOrNull { it.id == sensorId }
+            if (sensor == null) {
+                pairing = null
+                checking = false
+                offerManual = false
+                manual = false
+                step = WifiSetupStep.Details
+                status = "Setup expired. Connect the sensor again."
+                return@LaunchedEffect
+            }
+            if (sensor.updatedAtEpochMs > 0) {
+                checking = false
+                step = WifiSetupStep.Connected
+                onChanged()
+                return@LaunchedEffect
+            }
+        }
+        checking = false
+        status = if (reachedServer) "The first reading can take a few minutes. Check Devices for an update."
+            else "Reconnect your phone to the internet to see the first reading."
+    }
+
+    val connectionPermissions = if (Build.VERSION.SDK_INT >= 33) {
+        arrayOf(Manifest.permission.NEARBY_WIFI_DEVICES)
+    } else {
+        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    }
+    val wifiPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (step == WifiSetupStep.WakeSensor) {
+            if (result[connectionPermissions.first()] == true) connect()
+            else {
+                offerManual = true
+                status = "Allow Wi-Fi access to connect here, or use manual setup."
             }
         }
     }
 
     AlertDialog(
-        onDismissRequest = { if (!busy) onClose() },
+        onDismissRequest = dismiss,
         containerColor = DashboardTokens.PanelRaised,
         title = { Text("Add Shelly H&T (Wi-Fi)", color = Color.White) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                when {
-                    pairing == null -> {
+                when (step) {
+                    WifiSetupStep.Details, WifiSetupStep.Preparing -> {
                         Text(houseName, color = DashboardTokens.Muted)
+                        val editable = step == WifiSetupStep.Details
                         OutlinedTextField(name, { name = it.take(64) }, Modifier.fillMaxWidth(),
+                            enabled = editable && pairing == null,
                             label = { Text("Sensor name") }, singleLine = true, colors = wifiSensorFieldColors())
-                        OutlinedTextField(ssid, { ssid = it }, Modifier.fillMaxWidth(),
+                        OutlinedTextField(ssid, { ssid = it }, Modifier.fillMaxWidth(), enabled = editable,
                             label = { Text("Wi-Fi network name") }, singleLine = true, colors = wifiSensorFieldColors())
-                        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(),
+                        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), enabled = editable,
                             label = { Text("Wi-Fi password") }, singleLine = true, colors = wifiSensorFieldColors(),
                             visualTransformation = PasswordVisualTransformation())
                     }
-                    !configured -> {
-                        Text("Press the button behind the cover until SET appears. Join the ShellyHTG3 Wi-Fi network, then return here.",
-                            color = DashboardTokens.Muted)
-                        TextButton(enabled = !busy, onClick = {
-                            context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
-                        }) { Text("Open Wi-Fi settings", color = DashboardTokens.Amber) }
+                    WifiSetupStep.WakeSensor -> {
+                        val instructions = if (manual) "Join the ShellyHTG3 network in Wi-Fi settings, then come back here."
+                            else "If the sensor is asleep, briefly press the button behind the cover to show SET. Tap Connect sensor and approve Android’s Wi-Fi prompt."
+                        Text(instructions, color = DashboardTokens.Muted)
+                        Text("If the sensor’s AP icon is off, hold the button for 5 seconds while SET is showing.", color = DashboardTokens.Muted)
+                        if (manual) {
+                            TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }) {
+                                Text("Open Wi-Fi settings", color = DashboardTokens.Amber)
+                            }
+                        } else if (offerManual) {
+                            TextButton(onClick = { manual = true; status = null }) {
+                                Text("Set up manually", color = DashboardTokens.Amber)
+                            }
+                        }
                     }
-                    else -> Text("Return your phone to its usual network, then check for the first reading.",
-                        color = DashboardTokens.Muted)
+                    WifiSetupStep.Connecting -> Text(
+                        if (manual) "Sending Wi-Fi details…" else "Connecting to the sensor. Choose its ShellyHTG3 network if Android asks.",
+                        color = DashboardTokens.Muted,
+                    )
+                    WifiSetupStep.Waiting -> {
+                        Text(if (checking) "Checking for the first reading…" else "Waiting for the first reading",
+                            color = DashboardTokens.White)
+                        if (manual) Text("If you joined the sensor’s network manually, return your phone to its usual Wi-Fi.",
+                            color = DashboardTokens.Muted)
+                    }
+                    WifiSetupStep.Connected -> Text("$name is sending readings to $houseName.", color = DashboardTokens.White)
                 }
                 status?.let { Text(it, color = DashboardTokens.Muted) }
             }
         },
         dismissButton = {
-            TextButton(enabled = !busy, onClick = {
-                if (configured) onChanged()
-                onClose()
-            }) { Text(if (configured) "Done" else "Cancel", color = DashboardTokens.Muted) }
+            if (step == WifiSetupStep.Connecting) {
+                TextButton(onClick = {
+                    connection?.cancel()
+                    step = WifiSetupStep.WakeSensor
+                    offerManual = true
+                }) { Text("Stop", color = DashboardTokens.Amber) }
+            } else if (step != WifiSetupStep.Connected && step != WifiSetupStep.Waiting) {
+                TextButton(onClick = dismiss) { Text("Cancel", color = DashboardTokens.Amber) }
+            } else if (step == WifiSetupStep.Waiting && !checking) {
+                TextButton(onClick = {
+                    status = null
+                    manual = false
+                    step = WifiSetupStep.Details
+                }) { Text("Try again", color = DashboardTokens.Amber) }
+            }
         },
         confirmButton = {
-            val ticket = pairing
+            val enabled = when (step) {
+                WifiSetupStep.Details -> name.isNotBlank() && ssid.isNotBlank()
+                WifiSetupStep.Preparing, WifiSetupStep.Connecting -> false
+                else -> true
+            }
             TextButton(
-                enabled = !busy && (ticket != null || name.isNotBlank() && ssid.isNotBlank()),
+                enabled = enabled,
                 colors = ButtonDefaults.textButtonColors(contentColor = DashboardTokens.Amber,
                     disabledContentColor = DashboardTokens.Muted.copy(alpha = .65f)),
                 onClick = {
-                    status = null
-                    if (ticket != null && configured) {
-                        refresh(ticket)
-                    } else scope.launch {
-                        busy = true
-                        try {
-                            if (ticket == null) {
-                                pairing = gateway.pairWifiSensor(houseId, name.trim(), "Unassigned")
+                    when (step) {
+                        WifiSetupStep.Details -> prepare()
+                        WifiSetupStep.WakeSensor -> {
+                            if (manual || context.checkSelfPermission(connectionPermissions.first()) == PackageManager.PERMISSION_GRANTED) {
+                                connect()
                             } else {
-                                WifiSensorSetup.configure(context, ticket, ssid, password)
-                                password = ""
-                                configured = true
+                                wifiPermission.launch(connectionPermissions)
                             }
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (error: CloudApiException) {
-                            status = if (error.statusCode == 403) "Open an active greenhouse and try again."
-                            else "Wi-Fi sensor pairing is unavailable. Try again."
-                        } catch (error: IllegalStateException) {
-                            status = error.message
-                        } catch (_: Exception) {
-                            status = if (ticket == null) "Check your internet connection and try again."
-                            else "Couldn’t reach the sensor. Wake it and reconnect to its setup network."
-                        } finally {
-                            busy = false
                         }
+                        WifiSetupStep.Waiting, WifiSetupStep.Connected -> dismiss()
+                        else -> Unit
                     }
                 },
             ) {
-                Text(when {
-                    busy -> "Working…"
-                    ticket == null -> "Continue"
-                    configured -> "Check connection"
-                    else -> "Connect sensor"
+                Text(when (step) {
+                    WifiSetupStep.Details -> "Continue"
+                    WifiSetupStep.Preparing -> "Preparing…"
+                    WifiSetupStep.WakeSensor -> "Connect sensor"
+                    WifiSetupStep.Connecting -> "Connecting…"
+                    WifiSetupStep.Waiting, WifiSetupStep.Connected -> "Done"
                 })
             }
         },

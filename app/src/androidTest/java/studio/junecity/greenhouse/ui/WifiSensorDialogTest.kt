@@ -1,6 +1,8 @@
 package studio.junecity.greenhouse.ui
 
+import android.Manifest
 import android.content.pm.ActivityInfo
+import android.os.Build
 import android.graphics.Bitmap
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,7 +17,9 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.json.JSONObject
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -25,6 +29,7 @@ import studio.junecity.greenhouse.cloud.CloudApiConfig
 import studio.junecity.greenhouse.cloud.CloudDeviceRole
 import studio.junecity.greenhouse.cloud.CloudRuntime
 import studio.junecity.greenhouse.cloud.WIFI_SENSOR_SKU
+import studio.junecity.greenhouse.cloud.WifiSetupNetworkUnavailable
 import studio.junecity.greenhouse.model.AppScreen
 import studio.junecity.greenhouse.model.DeviceStatus
 import studio.junecity.greenhouse.model.GoveeSensor
@@ -35,36 +40,117 @@ import java.io.File
 import java.time.LocalDateTime
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 class WifiSensorDialogTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule val wifiPermission: GrantPermissionRule = if (Build.VERSION.SDK_INT >= 33) {
+        GrantPermissionRule.grant(Manifest.permission.NEARBY_WIFI_DEVICES)
+    } else {
+        GrantPermissionRule.grant(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    }
+    private val failFirstReadingCheck = AtomicBoolean(false)
     private val requests = LinkedBlockingQueue<Pair<String, JSONObject>>()
     private val gateway = AuthenticatedCloudGateway(
         CloudApiConfig("https://fixture.invalid", "client-fixture"), tokens = { "fixture" },
         client = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             val data = Buffer().apply { request.body?.writeTo(this) }.readUtf8()
-            requests.add(request.url.encodedPath to JSONObject(data))
-            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
-                .body("""{"id":"fixture","endpoint":"wss://fixture.invalid/dev"}""".toResponseBody("application/json".toMediaType()))
+            requests.add(request.url.encodedPath to (data.takeIf { it.isNotEmpty() }?.let(::JSONObject) ?: JSONObject()))
+            val response = if (request.method == "GET") {
+                """{"sensors":[{"id":"fixture","name":"Shelly H&T","zone":"Unassigned","observedAt":1780000000000,"temperatureF":72.5,"humidity":57.0}]}"""
+            } else {
+                """{"id":"fixture","endpoint":"wss://fixture.invalid/dev"}"""
+            }
+            val code = if (request.method == "GET" && failFirstReadingCheck.getAndSet(false)) 503 else 200
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("Fixture")
+                .body(response.toResponseBody("application/json".toMediaType()))
                 .build()
         }.build(),
     )
 
-    @Test fun pairsToTheSelectedHouseAndKeepsTheWifiPasswordLocal() {
+    @Test fun pairsToSelectedHouseAndChecksForReadingsWithoutAnotherTap() {
+        var settingsSent = false
+        failFirstReadingCheck.set(true)
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                WifiSensorDialog(gateway, "north-floor", "North greenhouse", {}, {}) { _, ticket, ssid, password, manual ->
+                    assertEquals("fixture", ticket.id)
+                    assertEquals("Greenhouse", ssid)
+                    assertEquals("greenhouse-fixture", password)
+                    assertFalse(manual)
+                    settingsSent = true
+                }
+            }
+        }
+        enterWifiDetails()
+        compose.onNodeWithText("Open Wi-Fi settings").assertDoesNotExist()
+        compose.onNodeWithText("Connect sensor").performClick()
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithText("Shelly H&T is sending readings to North greenhouse.").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.runOnIdle { check(settingsSent) }
+        val (path, payload) = checkNotNull(requests.poll(5, TimeUnit.SECONDS))
+        assertEquals("/v1/greenhouses/north-floor/wifi-sensors", path)
+        assertEquals(setOf("name", "zone"), payload.keys().asSequence().toSet())
+        assertEquals(path, checkNotNull(requests.poll(5, TimeUnit.SECONDS)).first)
+        assertEquals(path, checkNotNull(requests.poll(5, TimeUnit.SECONDS)).first)
+    }
+
+    @Test fun declinedConnectionOffersManualSetupWithoutRegisteringAgain() {
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                WifiSensorDialog(gateway, "north-floor", "North greenhouse", {}, {}) { _, _, _, _, manual ->
+                    if (!manual) throw WifiSetupNetworkUnavailable()
+                }
+            }
+        }
+        enterWifiDetails()
+        compose.onNodeWithText("Connect sensor").performClick()
+        compose.onNodeWithText("Set up manually").performScrollTo().performClick()
+        compose.onNodeWithText("Open Wi-Fi settings").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Connect sensor").performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("Shelly H&T is sending readings to North greenhouse.").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(2, requests.size)
+        assertEquals(1, requests.count { it.second.has("name") })
+    }
+
+    @Test fun androidShowsWifiApprovalAndReturnsToSetupWhenCancelled() {
         compose.activityRule.scenario.onActivity { activity ->
             activity.setContent { WifiSensorDialog(gateway, "north-floor", "North greenhouse", {}, {}) }
         }
+        enterWifiDetails()
+        compose.onNodeWithText("Connect sensor").performClick()
+        val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
+        var cancelled = false
+        compose.waitUntil(15_000) {
+            val root = ui.rootInActiveWindow
+            val windowPackage = root?.packageName?.toString().orEmpty()
+            if (windowPackage.startsWith("com.android.settings") || windowPackage.contains("wifi")) {
+                val cancel = root?.findAccessibilityNodeInfosByText("Cancel")
+                    ?.firstOrNull { it.isClickable && it.text?.toString()?.equals("Cancel", ignoreCase = true) == true }
+                cancelled = cancel?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) == true
+            }
+            cancelled
+        }
+        compose.waitUntil(10_000) { ui.rootInActiveWindow?.packageName?.toString() == compose.activity.packageName }
+        // Older Settings builds can close a no-results dialog without immediately notifying the app.
+        if (compose.onAllNodesWithText("Stop").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithText("Stop").performClick()
+        }
+        compose.onNodeWithText("Set up manually").performScrollTo().assertIsDisplayed()
+    }
+
+    private fun enterWifiDetails() {
         compose.onNodeWithText("Continue").assertIsNotEnabled()
         compose.onNodeWithText("Wi-Fi network name").performScrollTo().performTextInput("Greenhouse")
         compose.onNodeWithText("Wi-Fi password").performScrollTo().performTextInput("greenhouse-fixture")
         compose.onNodeWithText("Continue").performClick()
-        val (path, data) = checkNotNull(requests.poll(5, TimeUnit.SECONDS))
-        assertEquals("/v1/greenhouses/north-floor/wifi-sensors", path)
-        assertEquals(setOf("name", "zone"), data.keys().asSequence().toSet())
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Open Wi-Fi settings").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Open Wi-Fi settings").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Connect sensor").assertIsEnabled()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("Connect sensor").fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test fun devicesOpensWifiSetupForStandaloneAndPairedViewers() {

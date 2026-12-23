@@ -441,7 +441,7 @@ private enum class SettingsCategory(val icon:DashboardIcon,val label:String?=nul
             if (news) androidx.compose.material3.AlertDialog(onDismissRequest = { news = false },
                 containerColor = DashboardTokens.PanelRaised,
                 title = { Text("What’s new", color = Color.White) },
-                text = { Text("The Shelly Wi-Fi sensor tutorial now uses the same narration voice as our other setup videos. Find it under Connect & place sensors on the dashboard.", color = DashboardTokens.White) },
+                text = { Text("Add a Shelly H&T Gen3 in Settings → Devices. Approve Android’s Wi-Fi prompt and the app checks for the sensor’s first reading.", color = DashboardTokens.White) },
                 confirmButton = { PanelAction("Done") { news = false } })
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 PanelAction("What’s new") { news = true }

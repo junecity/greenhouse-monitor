@@ -2,6 +2,12 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-12-22 — Greenhouse Studio 2.50.9 (130) · Guided Shelly Wi-Fi setup preview
+
+- Settings → Devices → Add Shelly Wi-Fi sensor keeps setup in Greenhouse Studio. Enter the greenhouse Wi-Fi details, wake the sensor, and approve Android’s connection prompt. The app sends the settings locally, releases the temporary connection, and checks for the first reading.
+- If the connection fails, retry or choose manual setup. The manual tutorial remains available with its existing narrated walkthrough.
+- The signed preview installed over 2.50.8. Verified the Android approval dialog and cancellation on Android 10 and 15. The sensor configuration and first-reading checks used a simulated response, including a transient loss of cloud connectivity. The separate fixture confirmed entry from Devices on standalone and paired viewers. All 243 JVM tests passed, lint found zero errors, and the tutorial playback suite passed on both Android versions. No physical H&T Gen3 or customer phone was used. The shop and Drive still serve 2.50.8.
+
 ## 2026-12-22 — Greenhouse Studio 2.50.8 (129) · Shelly Wi-Fi narration
 
 - Rebuilt the 55-second Shelly H&T Gen3 lesson from the Devices setup flow, using the established voice from the zone, fan and power-plug tutorials. Show the temporary Shelly network, reconnect the phone to its usual network, then check the sensor’s first reading.

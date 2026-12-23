@@ -1,5 +1,10 @@
 # Greenhouse Monitor — Codex project memory (AGENTS.md)
 
+## 2026-12-22 · Guided Shelly H&T Gen3 Wi-Fi setup
+
+- Ask for greenhouse Wi-Fi details once, then wake the sensor and open Android’s connection prompt for the ShellyHTG3 setup network. Pass only the local setup calls through the temporary network. Release it on success, timeout or cancellation. Poll the existing cloud registration for the first reading after releasing the connection.
+- Reuse the pending registration when the user retries or chooses manual setup. Keep the Wi-Fi password in memory and clear it after configuration. The app opens manual Wi-Fi settings only when the user chooses the fallback. Bluetooth, sensor reporting and alert behavior are independent of this setup.
+
 ## 2026-12-22 · Dashboard tutorial picker
 
 - Keep five sections in first-run order, from installation and greenhouse setup through sensors, alerts and everyday use. Show every lesson in one continuous scroll inside the dashboard card. Put a non-interactive heading, a circled lesson count, and a hairline above each group. Closing a video preserves the scroll position. Use the approved minimalist preview before implementing further proposed redesigns when Andre requests one.

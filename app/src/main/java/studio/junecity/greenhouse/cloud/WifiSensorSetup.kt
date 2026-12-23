@@ -4,7 +4,12 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.wifi.WifiNetworkSpecifier
+import android.os.PatternMatcher
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.IOException
@@ -13,19 +18,61 @@ import java.net.URI
 
 internal data class WifiSensorPairing(val id: String, val endpoint: String)
 
+internal class WifiSetupNetworkUnavailable : IOException()
+
 internal object WifiSensorSetup {
     private val setupUrl = URI("http://192.168.33.1/rpc").toURL()
     private val identity = Regex("shellyhtg3-[a-fA-F0-9]{12}", RegexOption.IGNORE_CASE)
+
+    // A matching SSID still requires the user to choose the intended sensor in Android’s dialog.
+    internal const val SETUP_SSID_PATTERN = "[Ss][Hh][Ee][Ll][Ll][Yy][Hh][Tt][Gg]3-[0-9a-fA-F]{12}"
 
     suspend fun configure(
         context: Context,
         pairing: WifiSensorPairing,
         ssid: String,
         password: String,
+        manuallyJoined: Boolean,
     ) = withContext(Dispatchers.IO) {
-        val network = setupNetwork(context)
-            ?: error("Join the ShellyHTG3 Wi-Fi network first.")
-        configureDevice(pairing, ssid, password) { method, params -> call(network, method, params) }
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        if (manuallyJoined) {
+            val network = setupNetwork(manager) ?: error("Join the ShellyHTG3 network in Wi-Fi settings first.")
+            configureDevice(pairing, ssid, password) { method, params ->
+                ensureActive()
+                call(network, method, params)
+            }
+        } else {
+            val available = CompletableDeferred<Network>()
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    available.complete(network)
+                }
+
+                override fun onUnavailable() {
+                    available.completeExceptionally(WifiSetupNetworkUnavailable())
+                }
+            }
+            val specifier = WifiNetworkSpecifier.Builder()
+                .setSsidPattern(PatternMatcher(SETUP_SSID_PATTERN, PatternMatcher.PATTERN_ADVANCED_GLOB))
+                .build()
+            val request = NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .setNetworkSpecifier(specifier)
+                .build()
+            manager.requestNetwork(request, callback, 45_000)
+            try {
+                val network = available.await()
+                configureDevice(pairing, ssid, password) { method, params ->
+                    ensureActive()
+                    call(network, method, params)
+                }
+            } finally {
+                // The usual network remains the default where Android supports two Wi-Fi links.
+                // Release the setup link before making any cloud calls, including on cancellation.
+                manager.unregisterNetworkCallback(callback)
+            }
+        }
     }
 
     internal fun configureDevice(
@@ -53,8 +100,7 @@ internal object WifiSensorSetup {
     }
 
     @Suppress("DEPRECATION")
-    private fun setupNetwork(context: Context): Network? {
-        val manager = context.getSystemService(ConnectivityManager::class.java)
+    private fun setupNetwork(manager: ConnectivityManager): Network? {
         return manager.allNetworks.firstOrNull { network ->
             manager.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true &&
                 manager.getLinkProperties(network)?.linkAddresses?.any {
