@@ -2,6 +2,12 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-12-22 — Greenhouse Studio 2.50.8 (129) · Shelly Wi-Fi narration
+
+- Rebuilt the 55-second Shelly H&T Gen3 lesson from the Devices setup flow, using the established voice from the zone, fan and power-plug tutorials. Show the temporary Shelly network, reconnect the phone to its usual network, then check the sensor’s first reading.
+- Verified the exported narration and timing with a transcript of the final audio and app captures. The signed APK contains the reviewed MP4 byte for byte. It upgraded from 2.50.7 on an Android 15 emulator. Four onboarding and playback tests, including every bundled tutorial, and all 243 JVM tests passed. Lint reported zero errors. The setup screens used a simulated sensor.
+- The shop lists Android app version 2.50.8 as the only file in bundle v10. The existing Google Drive file was updated in place and confirmed at 69,127,030 bytes.
+
 ## 2026-12-22 — Greenhouse Studio 2.50.7 (128) · Continuous tutorial list
 
 - The dashboard lists lessons directly below each section heading, starting with Installation. Section counts come from the actual lesson lists. Fine dividers, aligned durations, and a spoken heading with the count distinguish groups. Playing a video preserves the position in the list.

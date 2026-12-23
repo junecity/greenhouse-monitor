@@ -3,7 +3,7 @@
 ## 2026-12-22 · Dashboard tutorial picker
 
 - Keep five sections in first-run order, from installation and greenhouse setup through sensors, alerts and everyday use. Show every lesson in one continuous scroll inside the dashboard card. Put a non-interactive heading, a circled lesson count, and a hairline above each group. Closing a video preserves the scroll position. Use the approved minimalist preview before implementing further proposed redesigns when Andre requests one.
-- Use conversational tutorial narration and listen in context before replacing a recording. The Shelly Wi-Fi recording in 2.50.6 is the previously released take.
+- Use conversational tutorial narration and listen in context before replacing a recording. The 2.50.8 Shelly Wi-Fi lesson uses the same Kokoro af_heart voice as the earlier zone, fan and plug lessons. Review the narration against the captured app screens before releasing revisions.
 
 ## 2026-12-22 · Shelly H&T Gen3 direct Wi-Fi preview
 

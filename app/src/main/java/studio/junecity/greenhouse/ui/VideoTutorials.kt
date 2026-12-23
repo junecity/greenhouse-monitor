@@ -43,7 +43,7 @@ internal val tutorialSections = listOf(
     TutorialSection("Connect & place sensors", listOf(
         VideoTutorial("Find a sensor in the shop", R.raw.tutorial_shop, "0:42"),
         VideoTutorial("Add a Shelly Bluetooth sensor", R.raw.tutorial_shelly, "0:53"),
-        VideoTutorial("Add a Shelly H&T Wi-Fi sensor", R.raw.tutorial_shelly_wifi, "0:47"),
+        VideoTutorial("Add a Shelly H&T Wi-Fi sensor", R.raw.tutorial_shelly_wifi, "0:55"),
         VideoTutorial("Add a Govee sensor with an API key", R.raw.tutorial_govee, "1:04"),
         VideoTutorial("Add and place sensors", R.raw.tutorial_sensors, "0:35"),
         VideoTutorial("Assign sensors to a zone", R.raw.tutorial_zones, "0:40"),
