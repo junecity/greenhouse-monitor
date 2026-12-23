@@ -7,6 +7,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import studio.junecity.greenhouse.data.*
@@ -51,6 +55,100 @@ class GreenhouseViewModel internal constructor(
     val state = _state.asStateFlow()
     private var cloudSyncing = false
     private var sensorJob: kotlinx.coroutines.Job? = null
+    private var wifiOwner: CloudEnrollment? = null
+    private var wifiHouseId: String? = null
+    private var wifiReadings = WifiSensorReadings(emptyList(), emptyList())
+    private val wifiRefresh = MutableStateFlow(0)
+
+    private fun currentWifiReadings(prefs: AppPreferences = _state.value.preferences): WifiSensorReadings? =
+        wifiReadings.takeIf {
+            wifiOwner == secure.cloudEnrollment() && wifiHouseId == prefs.activeGreenhouse.id &&
+                prefs.activeGreenhouse.isMonitoring()
+        }
+
+    private fun mergeWifiSensors(sensors: List<GoveeSensor>, prefs: AppPreferences = _state.value.preferences) =
+        sensors.filterNot { it.isWifiSensor } + currentWifiReadings(prefs)?.sensors.orEmpty()
+
+    fun sensorsChanged() {
+        reloadLocalSensors()
+        wifiRefresh.value++
+    }
+
+    private suspend fun pollWifiSensors(owner: CloudEnrollment) {
+        val config = CloudRuntime.configurationOrNull() ?: return
+        val api = gatewayForEnrollment(getApplication(), config, owner)
+        val plan = GreenhousePlanCache(getApplication(), owner)
+        _state.map { it.preferences.activeGreenhouse }.distinctUntilChanged { old, new ->
+            old.id == new.id && old.billingHouseId == new.billingHouseId && old.isMonitoring() == new.isMonitoring()
+        }.combine(wifiRefresh) { house, _ -> house }.collectLatest { house ->
+            if (secure.cloudEnrollment() != owner) return@collectLatest
+            if (wifiOwner != owner || wifiHouseId != house.id || !house.isMonitoring()) {
+                wifiOwner = owner
+                wifiHouseId = house.id
+                wifiReadings = WifiSensorReadings(emptyList(), emptyList())
+                _state.value = _state.value.copy(sensors = mergeWifiSensors(_state.value.sensors))
+                loadHistory()
+            }
+            if (!house.isMonitoring()) return@collectLatest
+            val canonical = plan.canonicalId(house, null)
+            var lastHistorySync = 0L
+            while (secure.cloudEnrollment() == owner && _state.value.preferences.activeGreenhouse.id == house.id) {
+                try {
+                    val sensors = api.listWifiSensors(canonical, house.id)
+                    if (secure.cloudEnrollment() != owner || _state.value.preferences.activeGreenhouse.id != house.id) {
+                        return@collectLatest
+                    }
+                    if (wifiReadings.sensors != sensors) {
+                        wifiReadings = WifiSensorReadings(sensors, wifiReadings.history)
+                        val merged = mergeWifiSensors(_state.value.sensors)
+                        if (owner.role == CloudDeviceRole.ViewerClient && !owner.isStandaloneClient()) {
+                            _state.value = _state.value.copy(sensors = merged,
+                                preferences = withWifiPositions(_state.value.preferences, sensors))
+                        } else {
+                            _state.value = _state.value.copy(sensors = merged)
+                            ensurePositions(merged)
+                        }
+                    }
+                    val now = System.currentTimeMillis()
+                    if (sensors.isNotEmpty() || wifiReadings.history.isNotEmpty() || lastHistorySync == 0L) {
+                        // Overlap the last fetch so reports written while a page was loading are still included.
+                        val first = maxOf(now - WIFI_SENSOR_HISTORY_MS, lastHistorySync - 120_000L)
+                        var cursor: String? = "READING#${first.toString().padStart(13, '0')}#00000000000000000000000000000000"
+                        val rows = mutableListOf<HistoryReading>()
+                        while (cursor != null) {
+                            val (page, next) = api.wifiSensorHistory(canonical, cursor, house.id)
+                            rows += page
+                            cursor = next
+                        }
+                        if (secure.cloudEnrollment() != owner || _state.value.preferences.activeGreenhouse.id != house.id) {
+                            return@collectLatest
+                        }
+                        lastHistorySync = now
+                        val history = (wifiReadings.history + rows).filter { it.timestampEpochMs >= now - WIFI_SENSOR_HISTORY_MS }
+                            .distinctBy { it.sensorId to it.timestampEpochMs }.sortedByDescending { it.timestampEpochMs }
+                        if (history != wifiReadings.history) {
+                            wifiReadings = WifiSensorReadings(sensors, history)
+                            loadHistory()
+                        }
+                    }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (error: CloudApiException) {
+                    if (error.statusCode in setOf(403, 404) && currentWifiReadings()?.let {
+                        it.sensors.isNotEmpty() || it.history.isNotEmpty()
+                    } == true) {
+                        wifiReadings = WifiSensorReadings(emptyList(), emptyList())
+                        _state.value = _state.value.copy(sensors = mergeWifiSensors(_state.value.sensors))
+                        loadHistory()
+                    }
+                } catch (_: Exception) {
+                    // A later refresh can reconnect while the latest known measurements age as usual.
+                }
+                delay(60_000L)
+            }
+        }
+    }
+
 
     private fun restoredState(): GreenhouseUiState {
         val enrollment = secure.cloudEnrollment()
@@ -208,7 +306,7 @@ class GreenhouseViewModel internal constructor(
                 val sensors = CurrentGoveeReadings.refresh(getApplication(), owner, govee, force = !silent) ?: return@launch
                 if (stores != storage || secure.cloudEnrollment() != owner || secure.sensorKey(owner) != key) return@launch
                 ensurePositions(sensors)
-                _state.value = _state.value.copy(sensors = sensors, sensorColorSlots = storage.sensors.colorSlots(), goveeConnected = true, message = "Updated ${sensors.size} sensors")
+                _state.value = _state.value.copy(sensors = mergeWifiSensors(sensors), sensorColorSlots = storage.sensors.colorSlots(), goveeConnected = true, message = "Updated ${sensors.size} sensors")
                 loadHistory()
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (error: Exception) {
@@ -218,8 +316,13 @@ class GreenhouseViewModel internal constructor(
             finally { if (stores == storage) _state.value = _state.value.copy(refreshing = false) }
         }
     }
-    suspend fun refreshWhileVisible() {
+    suspend fun refreshWhileVisible() = kotlinx.coroutines.coroutineScope {
         val owner = secure.cloudEnrollment()
+        if (owner != null) launch { pollWifiSensors(owner) }
+        refreshCollectedSensorsWhileVisible(owner)
+    }
+
+    private suspend fun refreshCollectedSensorsWhileVisible(owner: CloudEnrollment?) {
         if (owner?.role != CloudDeviceRole.ViewerClient || owner.localSensors) {
             refreshSensors(true)
             kotlinx.coroutines.coroutineScope {
@@ -273,9 +376,10 @@ class GreenhouseViewModel internal constructor(
                 return greenhouseId.isBlank()
             }
             val suffix = viewerHistorySuffix(target)
-            val syncedSensors = paired.sensors.load()
+            val syncedPreferences = paired.preferences.load().copy(cameraMode = CameraMode.ViewerClient)
+            val syncedSensors = mergeWifiSensors(paired.sensors.load(), syncedPreferences)
             _state.value = _state.value.copy(
-                preferences = paired.preferences.load().copy(cameraMode = CameraMode.ViewerClient),
+                preferences = withWifiPositions(syncedPreferences, syncedSensors.filter { it.isWifiSensor }),
                 sensors = syncedSensors,
                 serverStatus = snapshot.serverHealth(greenhouseId),
                 sensorColorSlots = paired.sensors.colorSlots(),
@@ -301,6 +405,13 @@ class GreenhouseViewModel internal constructor(
             if (!silent) _state.value = _state.value.copy(refreshing = false)
         }
     }
+    private fun withWifiPositions(prefs: AppPreferences, sensors: List<GoveeSensor>): AppPreferences {
+        if (sensors.isEmpty()) return prefs
+        return prefs.copy(greenhouses = prefs.greenhouses.map { house ->
+            house.withNewSensorPositions(sensors.filter { it.greenhouseId == house.id }.map { it.id })
+        })
+    }
+
     private fun ensurePositions(sensors: List<GoveeSensor>) {
         val prefs = _state.value.preferences
         val houses = prefs.greenhouses.map { house ->
@@ -315,7 +426,7 @@ class GreenhouseViewModel internal constructor(
         if (owner?.role == CloudDeviceRole.ViewerClient && !owner.isStandaloneClient()) return
         val saved = preferences.loadForMonitoring(owner)
         val prefs = if (owner?.role == CloudDeviceRole.ViewerClient) saved.copy(cameraMode = CameraMode.ViewerClient) else saved
-        val sensors = currentSensors.load().inSavedHouses(prefs)
+        val sensors = mergeWifiSensors(currentSensors.load().inSavedHouses(prefs), prefs)
         if (_state.value.sensors == sensors && _state.value.preferences == prefs) return
         val previousZip = _state.value.preferences.zipCode
         _state.value = _state.value.copy(sensors = sensors, sensorColorSlots = currentSensors.colorSlots(),
@@ -336,7 +447,7 @@ class GreenhouseViewModel internal constructor(
         legacyZones.assign(sensorId, zone)
         savePreferences(prefs.copy(sensorGreenhouseIds = prefs.sensorGreenhouseIds + (sensorId to house.id)))
         val updated = currentSensors.update { rows -> rows.map { if (it.id == sensorId) it.copy(zone = zone, greenhouseId = house.id) else it } }
-        _state.value = _state.value.copy(sensors = updated)
+        _state.value = _state.value.copy(sensors = mergeWifiSensors(updated))
         ensurePositions(updated)
     }
     fun updateGreenhouse(name:String,length:Double,width:Double){if(length !in 0.1..480.0 || width !in 0.1..480.0)return;val p=_state.value.preferences;val old=p.activeGreenhouse;val geometry=old.copy(name=name.ifBlank{old.name},lengthFeet=length,widthFeet=width);val updated=geometry.copy(sensorPositions=old.sensorPositions.mapValues{(_,v)->geometry.reproject(v,old)});savePreferences(p.copy(greenhouses=p.greenhouses.map{if(it.id==old.id)updated else it}))}
@@ -355,9 +466,9 @@ class GreenhouseViewModel internal constructor(
         val removed = previous.preferences.greenhouses.any { old -> p.greenhouses.none { it.id == old.id } }
         if (removed) {
             val sensors = currentSensors.update { it.inSavedHouses(p) }
-            _state.value = previous.copy(preferences = p, sensors = sensors)
+            _state.value = previous.copy(preferences = p, sensors = mergeWifiSensors(sensors, p))
         } else {
-            _state.value = previous.copy(preferences = p)
+            _state.value = previous.copy(preferences = p, sensors = mergeWifiSensors(previous.sensors, p))
         }
     }
     fun saveZip(zip:String){if(!Regex("\\d{5}").matches(zip)){_state.value=_state.value.copy(message="Enter a valid five-digit ZIP code");return};savePreferences(_state.value.preferences.copy(zipCode=zip));refreshWeather()}
@@ -398,7 +509,9 @@ class GreenhouseViewModel internal constructor(
                 HistoryStore(getApplication(), viewerHistorySuffix(owner)).use { it.dayReadings(day) }
             } else storage.history.dayReadings(day)
         }
-        return if (storage == stores && secure.cloudEnrollment() == owner) rows else emptyList()
+        if (storage != stores || secure.cloudEnrollment() != owner) return emptyList()
+        val wifiDay = currentWifiReadings()?.history.orEmpty().filter { it.timestampEpochMs / DAY_MS == day }
+        return (rows + wifiDay).sortedByDescending { it.timestampEpochMs }
     }
 
     private fun needsWeekHistory() = _state.value.screen == AppScreen.Dashboard || _state.value.screen == AppScreen.Energy || _state.value.screen == AppScreen.History || (volumeOpen.value && _state.value.screen == AppScreen.Zones)
@@ -411,6 +524,7 @@ class GreenhouseViewModel internal constructor(
     private fun loadHistory() {
         val storage = stores
         val owner = secure.cloudEnrollment()
+        val house = _state.value.preferences.activeGreenhouse.id
         viewModelScope.launch {
             val forHistory = needsWeekHistory()
             val showDaily = _state.value.screen == AppScreen.History
@@ -424,8 +538,14 @@ class GreenhouseViewModel internal constructor(
                 } else read(storage.history)
             }
             if (forHistory != needsWeekHistory() || showDaily != (_state.value.screen == AppScreen.History)) return@launch
-            if (storage == stores && owner == secure.cloudEnrollment()) {
-                _state.value = _state.value.copy(history = rows, dailyHistory = daily)
+            if (storage == stores && owner == secure.cloudEnrollment() && _state.value.preferences.activeGreenhouse.id == house) {
+                val wifi = currentWifiReadings()?.history.orEmpty()
+                val wifiDaily = if (showDaily) wifi.distinctBy { it.sensorId to it.timestampEpochMs / DAY_MS }
+                    else emptyList()
+                _state.value = _state.value.copy(
+                    history = (rows + wifi).sortedByDescending { it.timestampEpochMs },
+                    dailyHistory = (daily + wifiDaily).sortedBy { it.timestampEpochMs },
+                )
             }
         }
     }

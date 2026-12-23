@@ -280,6 +280,62 @@ Resources:
       LogGroupName: !Sub /aws/greenhouse-monitor/${EnvironmentName}/api
       RetentionInDays: 30
 
+  WifiSensorApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub greenhouse-monitor-${EnvironmentName}-wifi-sensors
+      ProtocolType: WEBSOCKET
+      RouteSelectionExpression: '$request.body.method'
+
+  WifiSensorIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref WifiSensorApi
+      IntegrationType: AWS_PROXY
+      IntegrationMethod: POST
+      IntegrationUri: !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ApiFunction.Arn}/invocations
+
+  WifiSensorConnect:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref WifiSensorApi
+      RouteKey: '$connect'
+      Target: !Sub integrations/${WifiSensorIntegration}
+
+  WifiSensorDisconnect:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref WifiSensorApi
+      RouteKey: '$disconnect'
+      Target: !Sub integrations/${WifiSensorIntegration}
+
+  WifiSensorReport:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref WifiSensorApi
+      RouteKey: '$default'
+      Target: !Sub integrations/${WifiSensorIntegration}
+
+  WifiSensorPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApiFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${WifiSensorApi}/${EnvironmentName}/*
+
+  WifiSensorStage:
+    Type: AWS::ApiGatewayV2::Stage
+    DependsOn: [WifiSensorConnect, WifiSensorDisconnect, WifiSensorReport, WifiSensorPermission]
+    Properties:
+      ApiId: !Ref WifiSensorApi
+      StageName: !Ref EnvironmentName
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 40
+        ThrottlingRateLimit: 20
+        DataTraceEnabled: false
+
   ApiFunctionLogGroup:
     Type: AWS::Logs::LogGroup
     DeletionPolicy: Retain
@@ -300,6 +356,7 @@ Resources:
       ReservedConcurrentExecutions: 20
       Environment:
         Variables:
+          WIFI_SENSOR_ENDPOINT: !Sub wss://${WifiSensorApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/${EnvironmentName}
           RECOVERY_BACKUP_ENABLED: !Ref EnableRecoveryBackup
           GOOGLE_PLAY_CREDENTIALS_SECRET_ID: !Ref GooglePlayCredentialsSecretArn
           GREENHOUSE_PLAN_SALES_MODE: !Ref GreenhousePlanSalesMode

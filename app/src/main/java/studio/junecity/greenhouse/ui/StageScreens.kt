@@ -63,6 +63,10 @@ import studio.junecity.greenhouse.cloud.ServerUpdateSettings
 import studio.junecity.greenhouse.cloud.CloudDeviceManagementPanel
 import studio.junecity.greenhouse.cloud.CloudServerPairingPanel
 import studio.junecity.greenhouse.cloud.CloudDeviceRole
+import studio.junecity.greenhouse.cloud.CloudRuntime
+import studio.junecity.greenhouse.cloud.gatewayForEnrollment
+import studio.junecity.greenhouse.cloud.isWifiSensor
+import studio.junecity.greenhouse.settings.GreenhousePlanCache
 import studio.junecity.greenhouse.settings.CurrentSensorStore
 import studio.junecity.greenhouse.settings.SecureSettingsStore
 import studio.junecity.greenhouse.data.AlertNotifier
@@ -269,7 +273,7 @@ import kotlin.math.roundToInt
         val house = state.preferences.activeGreenhouseId
         val inventory = state.sensors.associateBy { it.id }
         source.filter { row ->
-            (inventory[row.sensorId]?.greenhouseId ?: state.preferences.sensorGreenhouseIds[row.sensorId] ?: "main") == house
+            (row.greenhouseId ?: inventory[row.sensorId]?.greenhouseId ?: state.preferences.sensorGreenhouseIds[row.sensorId] ?: "main") == house
         }.filter { it.timestampEpochMs in start..end }.groupBy { it.sensorId }.toSortedMap()
             .entries.map { (id, rows) ->
                 val timeline = studio.junecity.greenhouse.data.SensorTimeline(rows)
@@ -693,6 +697,21 @@ private enum class SettingsCategory(val icon:DashboardIcon,val label:String?=nul
     val owner = secure.cloudEnrollment()
     val viewer = owner?.role == CloudDeviceRole.ViewerClient
     val local=state.standalone || !viewer
+    val house = state.preferences.activeGreenhouse
+    val wifiGateway = remember(context, owner) {
+        owner?.let { enrollment -> CloudRuntime.configurationOrNull()?.let {
+            gatewayForEnrollment(context, it, enrollment)
+        } }
+    }
+    val wifiHouse = owner?.let { GreenhousePlanCache(context, it).canonicalId(house, null) }
+    var addingWifi by remember(owner, wifiHouse) { mutableStateOf(false) }
+    var editingWifi by remember(owner, wifiHouse) { mutableStateOf<GoveeSensor?>(null) }
+    if (wifiGateway != null && wifiHouse != null) {
+        if (addingWifi) WifiSensorDialog(wifiGateway, wifiHouse, house.name, { addingWifi = false }, onSensorsChanged)
+        editingWifi?.let { sensor ->
+            WifiSensorDetailsDialog(wifiGateway, wifiHouse, sensor, { editingWifi = null }, onSensorsChanged)
+        }
+    }
     var powerOpen by remember(owner, state.preferences.activeGreenhouse.id) { mutableStateOf(false) }
     if (powerOpen) {
         val heat = remember(owner, state.preferences.activeGreenhouse.id) {
@@ -798,25 +817,32 @@ private enum class SettingsCategory(val icon:DashboardIcon,val label:String?=nul
                 }
             }
         }
-        if(local)item{
-            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                ShellyConnections(state.preferences.activeGreenhouse.id, state.preferences.activeGreenhouse.name, { removed = store.removed(); onSensorsChanged() })
-                GeneralSettingRow("Shelly power plug", icon = DashboardIcon.Plug) { powerOpen = true }
-                EnvironmentalConnection(state.preferences.activeGreenhouse.id) { removed = store.removed(); onSensorsChanged() }
-                GeneralSettingRow(if (state.goveeConnected) "Manage Govee" else "Add Govee sensors",
-                    icon = DashboardIcon.Cloud) { editKey = true }
-                if (state.goveeConnected && forgotten.isNotEmpty()) TextButton(onClick = { searchingGovee = true }) { Text("Add a Govee sensor again", color = DashboardTokens.Amber) }
-                if (state.goveeConnected) TextButton(onClick = onRefresh) { Text("Find Govee sensors", color = DashboardTokens.Amber) }
-                state.message?.let{Text(it,color=DashboardTokens.Muted)}
+        if (local || wifiGateway != null) item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (local) ShellyConnections(house.id, house.name, { removed = store.removed(); onSensorsChanged() })
+                if (wifiGateway != null && house.isMonitoring()) {
+                    GeneralSettingRow("Add Shelly Wi-Fi sensor", icon = DashboardIcon.Wifi) { addingWifi = true }
+                }
+                if (local) {
+                    GeneralSettingRow("Shelly power plug", icon = DashboardIcon.Plug) { powerOpen = true }
+                    EnvironmentalConnection(house.id) { removed = store.removed(); onSensorsChanged() }
+                    GeneralSettingRow(if (state.goveeConnected) "Manage Govee" else "Add Govee sensors",
+                        icon = DashboardIcon.Cloud) { editKey = true }
+                    if (state.goveeConnected && forgotten.isNotEmpty()) TextButton(onClick = { searchingGovee = true }) { Text("Add a Govee sensor again", color = DashboardTokens.Amber) }
+                    if (state.goveeConnected) TextButton(onClick = onRefresh) { Text("Find Govee sensors", color = DashboardTokens.Amber) }
+                    state.message?.let { Text(it, color = DashboardTokens.Muted) }
+                }
             }
         }
         if(!local && state.sensors.isEmpty())item{Text("No sensors reported by the greenhouse server yet.",color=DashboardTokens.Muted)}
         items(state.sensors,key={it.id}){sensor->
-            Column(Modifier.fillMaxWidth().background(DashboardTokens.PanelRaised,RoundedCornerShape(12.dp)).clickable(enabled=local){expanded=if(expanded==sensor.id)null else sensor.id}.padding(14.dp)){
+            Column(Modifier.fillMaxWidth().background(DashboardTokens.PanelRaised,RoundedCornerShape(12.dp)).clickable(enabled=local && !sensor.isWifiSensor){expanded=if(expanded==sensor.id)null else sensor.id}.padding(14.dp)){
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(sensor.name,color=LocalSensorSlots.current.accent(sensor.id),fontSize=18.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
                     if (local && onPrefs!=null && state.preferences.greenhouses.any { it.id==sensor.greenhouseId }) TextButton(onClick={positioning=sensor}) { Text("Position",color=DashboardTokens.Amber) }
-                    if (local) TextButton(onClick = { editing = sensor }) { Text("Edit", color = DashboardTokens.Amber) }
+                    if (sensor.isWifiSensor && wifiGateway != null) {
+                        TextButton(onClick = { editingWifi = sensor }) { Text("Edit", color = DashboardTokens.Amber) }
+                    } else if (local) TextButton(onClick = { editing = sensor }) { Text("Edit", color = DashboardTokens.Amber) }
                 }
                 SensorBatteryLabel(sensor, 14.sp)
                 if (local && expanded == sensor.id && sensor.sku.equals("H5179", true)) {
@@ -826,7 +852,10 @@ private enum class SettingsCategory(val icon:DashboardIcon,val label:String?=nul
                 val assigned = state.preferences.greenhouses.firstOrNull { it.id == state.preferences.sensorHouse(sensor) }
                 val readingStatus = when {
                     assigned?.isMonitoring() == false -> "Monitoring off · See Settings → Greenhouses"
-                    sensor.isFresh() -> "Online"
+                    sensor.isFresh() -> if (sensor.isWifiSensor) "Wi-Fi" else "Online"
+                    sensor.isWifiSensor && sensor.updatedAtEpochMs > 0 ->
+                        "Last read ${((System.currentTimeMillis() - sensor.updatedAtEpochMs) / 60_000L).coerceAtLeast(0)}m ago"
+                    sensor.isWifiSensor -> "Waiting for first reading"
                     sensor.updatedAtEpochMs == 0L && sensor.id.startsWith("shelly:") -> "Waiting for first reading"
                     else -> "Offline"
                 }

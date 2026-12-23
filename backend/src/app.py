@@ -22,6 +22,7 @@ from alert_rules import greenhouse_rules, heartbeat_rules, load_rules
 import greenhouse_plan
 import remote_recording
 import sensor_offline
+import wifi_sensors
 from camera_archive import archive
 from alerts import LEGACY_TEMPERATURE_MESSAGE, alert_record_key, new_alert, temperature_breach_message
 from sensor_temperature import (
@@ -1669,6 +1670,8 @@ def heartbeat(event, principal: Principal, device_id: str, device_authenticated=
 
 def handler(event, _context):
     try:
+        if event.get("requestContext", {}).get("connectionId"):
+            return wifi_sensors.socket(event, table, response)
         method = event.get("requestContext", {}).get("http", {}).get("method")
         parts = route_parts(event)
         if method == "POST" and parts == ["v1", "billing", "google-play", "notifications"]:
@@ -1708,6 +1711,8 @@ def handler(event, _context):
             requester = require_enabled_requester(principal)
             return greenhouse_plan.handle(table, principal, requester, method, parts[2] if len(parts) == 3 else None,
                                           event.get("body"), play_catalog, response, device_authenticated)
+        if len(parts) in {4, 5} and parts[:2] == ["v1", "greenhouses"] and parts[3] == "wifi-sensors":
+            return wifi_sensors.api(event, table, principal, require_enabled_requester(principal), method, parts, response)
         if device_authenticated and not (
             (method == "GET" and len(parts) == 4 and parts[:2] == ["v1", "devices"] and parts[3] in {"stream-sessions", "update-package"}) or
             (method == "POST" and len(parts) == 4 and parts[:2] == ["v1", "devices"] and parts[3] == "heartbeat") or

@@ -2,6 +2,13 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-12-22 — Greenhouse Studio 2.50.5 (126) · Shelly H&T Gen3 Wi-Fi preview
+
+- Settings → Devices → Add Shelly Wi-Fi sensor pairs a Gen3 H&T with the selected greenhouse. Standalone and paired viewers can add a sensor beside the existing Bluetooth and Govee sensors. Android configures the unit locally, disables Shelly Cloud, and provisions direct reporting to Greenhouse Studio with a per-sensor credential.
+- The in-app Tutorials library includes a 47-second narrated Shelly H&T Wi-Fi setup lesson.
+- Temperature and humidity appear in Dashboard and History. Fresh readings can contribute to the greenhouse average. Devices shows the age of older readings and lets customers rename, assign a zone, or remove the sensor. Cloud reading history rolls off after seven days. Existing local/paired alert and widget code does not consume the new stream.
+- The isolated release build passed 243 JVM tests, 174 backend tests and lint. Verified matching signing certificate, both ARM ABIs, upgrade from 2.50.4, and playback of the bundled tutorials on Android 15. Earlier preview setup tests used simulated sensor and backend data. The public installer and hosted backend are pending. The signed APK is available in the private Drive preview folder. Confirm TLS, setup, and reporting cadence on a physical H&T Gen3 before release.
+
 ## 2026-12-06 — Greenhouse Studio 2.50.4 (125) · Earlier cooling and warming warnings
 
 - A sustained rise or fall across most reporting sensors can warn before an individual reaches its configured limit. The detector uses matching outdoor conditions and prior days when available and is more sensitive close to a limit. The warning names the greenhouse, shows contributing readings and offers an estimated time to the limit where supported.

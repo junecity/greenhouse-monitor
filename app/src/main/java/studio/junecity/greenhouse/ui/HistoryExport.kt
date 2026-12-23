@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import studio.junecity.greenhouse.cloud.CloudDeviceRole
+import studio.junecity.greenhouse.cloud.isWifiSensor
 import studio.junecity.greenhouse.data.HistoryStore
 import studio.junecity.greenhouse.data.viewerHistorySuffix
 import studio.junecity.greenhouse.model.GreenhouseUiState
@@ -56,7 +57,9 @@ internal fun historyExporter(state: GreenhouseUiState): () -> Unit {
         requested = null
         if (uri != null && matches) scope.launch {
             val message = try {
-                val assignments = state.preferences.sensorGreenhouseIds + state.sensors.associate { it.id to it.greenhouseId }
+                val wifi = state.history.filter { it.isWifiSensor && it.greenhouseId == house.id }
+                val assignments = state.preferences.sensorGreenhouseIds + state.sensors.associate { it.id to it.greenhouseId } +
+                    wifi.associate { it.sensorId to house.id }
                 val suffix = when {
                     owner.isStandaloneClient() -> "_standalone"
                     owner?.role == CloudDeviceRole.ViewerClient -> viewerHistorySuffix(owner)
@@ -67,7 +70,12 @@ internal fun historyExporter(state: GreenhouseUiState): () -> Unit {
                     try {
                         check(secure.cloudEnrollment() == owner)
                         val rows = HistoryStore(context, suffix).use { database ->
-                            staged.bufferedWriter().use { writer -> writeHistoryCsv(writer, assignments, house.id, database::visitReadings) }
+                            staged.bufferedWriter().use { writer ->
+                                writeHistoryCsv(writer, assignments, house.id) { visit ->
+                                    database.visitReadings(visit)
+                                    wifi.forEach(visit)
+                                }
+                            }
                         }
                         fun publish() {
                             checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { output ->

@@ -35,6 +35,7 @@ internal val tutorialTopics = listOf(
     VideoTutorial("Do I need a greenhouse phone?", R.raw.tutorial_why_server, "0:37"),
     VideoTutorial("Govee and Shelly away from home", R.raw.tutorial_connections, "0:38"),
     VideoTutorial("Add a Shelly Bluetooth sensor", R.raw.tutorial_shelly, "0:53"),
+    VideoTutorial("Add a Shelly H&T Wi-Fi sensor", R.raw.tutorial_shelly_wifi, "0:47"),
     VideoTutorial("Add a Govee sensor with an API key", R.raw.tutorial_govee, "1:04"),
     VideoTutorial("Pair a greenhouse server phone", R.raw.tutorial_pairing, "0:33"),
     VideoTutorial("Read History and Zones", R.raw.tutorial_history, "0:33"),

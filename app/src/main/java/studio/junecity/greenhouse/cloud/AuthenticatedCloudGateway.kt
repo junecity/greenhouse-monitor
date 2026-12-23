@@ -282,6 +282,35 @@ class AuthenticatedCloudGateway(
         request(if (action == RecoveryAction.Save) "POST" else "GET",
             "/v1/recovery/${segment(houseId)}/${action.path}", body)
 
+    internal suspend fun pairWifiSensor(houseId: String, name: String, zone: String): WifiSensorPairing {
+        val result = request("POST", "/v1/greenhouses/${segment(houseId)}/wifi-sensors",
+            JSONObject().put("name", name).put("zone", zone))
+        return WifiSensorPairing(result.getString("id"), result.getString("endpoint"))
+    }
+
+    internal suspend fun listWifiSensors(houseId: String, localHouseId: String) =
+        wifiSensors(request("GET", "/v1/greenhouses/${segment(houseId)}/wifi-sensors").getJSONArray("sensors"), localHouseId)
+
+    internal suspend fun editWifiSensor(houseId: String, id: String, name: String, zone: String) {
+        request("POST", "/v1/greenhouses/${segment(houseId)}/wifi-sensors/${segment(wifiRegistrationId(id))}",
+            JSONObject().put("name", name).put("zone", zone))
+    }
+
+    internal suspend fun removeWifiSensor(houseId: String, id: String) {
+        request("DELETE", "/v1/greenhouses/${segment(houseId)}/wifi-sensors/${segment(wifiRegistrationId(id))}")
+    }
+
+    internal suspend fun wifiSensorHistory(
+        houseId: String,
+        after: String,
+        localHouseId: String,
+    ): Pair<List<studio.junecity.greenhouse.model.HistoryReading>, String?> {
+        val page = request("GET", "/v1/greenhouses/${segment(houseId)}/wifi-sensors?history=true&after=${after.replace("#", "%23")}")
+        val rows = page.getJSONArray("readings")
+        return List(rows.length()) { wifiHistory(rows.getJSONObject(it), localHouseId) } to
+            rows.optJSONObject(rows.length() - 1)?.getString("cursor")?.takeIf { page.optBoolean("more") }
+    }
+
     private suspend fun request(method: String, path: String, body: JSONObject? = null): JSONObject =
         requestOrNull(method, path, body) ?: JSONObject()
 
