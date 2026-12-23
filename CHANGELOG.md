@@ -5,7 +5,7 @@ All meaningful changes must be recorded here, newest first. Each entry should in
 ## 2026-12-22 — Greenhouse Studio 2.50.11 (132) · Shelly Wi-Fi password visibility
 
 - The Wi-Fi password starts masked. The field’s Show and Hide actions let users check the password without changing it. Use the password keyboard in both states. Mask the field again when changing networks or leaving the setup step.
-- Verified masked → visible → masked on Android 15 and confirmed that the same password reached the simulated sensor configuration. The signed APK installed over 2.50.10. All 243 JVM tests passed and lint reported zero errors. Published the signed APK to the existing Google Drive file only.
+- Verified masked → visible → masked on Android 15 and confirmed that the same password reached the simulated sensor configuration. The signed APK installed over 2.50.10. All 243 JVM tests passed and lint reported zero errors. Published the signed APK to the existing Google Drive file and the shop. The public product shows Android app version 2.50.11 as the sole file in bundle v12.
 
 ## 2026-12-22 — Greenhouse Studio 2.50.10 (131) · Shelly Wi-Fi network picker
 
