@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -807,81 +808,98 @@ private enum class SettingsCategory(val icon:DashboardIcon,val label:String?=nul
             dismissButton = { TextButton(onClick = { editKey = false }) { Text("Cancel", color = DashboardTokens.Muted) } }
         )
     }
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Sensors", Modifier.weight(1f), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                if (viewer) TextButton(onClick = { managePhones = true }) {
-                    DashboardIconView(DashboardIcon.Phone, DashboardTokens.Amber, Modifier.size(18.dp), null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Phones", color = DashboardTokens.Amber)
+    val showConnected = state.sensors.isNotEmpty() || !local
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Sensors", Modifier.weight(1f), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            if (viewer) TextButton(onClick = { managePhones = true }) {
+                DashboardIconView(DashboardIcon.Phone, DashboardTokens.Amber, Modifier.size(18.dp), null)
+                Spacer(Modifier.width(6.dp))
+                Text("Phones", color = DashboardTokens.Amber)
+            }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            val setupLimit = if (showConnected) maxHeight * .60f else maxHeight
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (local || wifiGateway != null) Column(
+                    Modifier.fillMaxWidth().heightIn(max = setupLimit).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (local) ShellyConnections(house.id, house.name, { removed = store.removed(); onSensorsChanged() })
+                    if (wifiGateway != null && house.isMonitoring()) {
+                        GeneralSettingRow("Add Shelly Wi-Fi sensor", icon = DashboardIcon.Wifi) { addingWifi = true }
+                    }
+                    if (local) {
+                        GeneralSettingRow("Shelly power plug", icon = DashboardIcon.Plug) { powerOpen = true }
+                        EnvironmentalConnection(house.id) { removed = store.removed(); onSensorsChanged() }
+                        GeneralSettingRow(if (state.goveeConnected) "Manage Govee" else "Add Govee sensors",
+                            icon = DashboardIcon.Cloud) { editKey = true }
+                        if (state.goveeConnected && forgotten.isNotEmpty()) TextButton(onClick = { searchingGovee = true }) { Text("Add a Govee sensor again", color = DashboardTokens.Amber) }
+                        if (state.goveeConnected) TextButton(onClick = onRefresh) { Text("Find Govee sensors", color = DashboardTokens.Amber) }
+                        state.message?.let { Text(it, color = DashboardTokens.Muted) }
+                    }
+                    if (local && removed.isNotEmpty()) {
+                        TextButton(onClick = { showRemoved = !showRemoved }) {
+                            Text(if (showRemoved) "Hide removed sensors" else "Add a removed sensor (${removed.size})",
+                                color = DashboardTokens.Amber)
+                        }
+                        if (showRemoved) removed.forEach { sensor ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(sensor.name, Modifier.weight(1f), color = Color.White)
+                                TextButton(onClick = { forgetting = sensor }) { Text("Forget", color = DashboardTokens.Danger) }
+                                TextButton(onClick = { change { store.addBack(sensor.id) } }) { Text("Add back", color = DashboardTokens.Amber) }
+                            }
+                        }
+                    }
+                }
+                if (showConnected) NeonPanel(Modifier.fillMaxWidth().weight(1f)) {
+                    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Connected sensors", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        LazyColumn(
+                            Modifier.fillMaxWidth().weight(1f).testTag("connected-sensors"),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (state.sensors.isEmpty()) item {
+                                Text("No sensors reported by the greenhouse server yet.", color = DashboardTokens.Muted)
+                            }
+                            items(state.sensors,key={it.id}){sensor->
+                                Column(Modifier.fillMaxWidth().background(DashboardTokens.PanelRaised,RoundedCornerShape(12.dp)).clickable(enabled=local && !sensor.isWifiSensor){expanded=if(expanded==sensor.id)null else sensor.id}.padding(14.dp)){
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(sensor.name,color=LocalSensorSlots.current.accent(sensor.id),fontSize=18.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+                                        if (local && onPrefs!=null && state.preferences.greenhouses.any { it.id==sensor.greenhouseId }) TextButton(onClick={positioning=sensor}) { Text("Position",color=DashboardTokens.Amber) }
+                                        if (sensor.isWifiSensor && wifiGateway != null) {
+                                            TextButton(onClick = { editingWifi = sensor }) { Text("Edit", color = DashboardTokens.Amber) }
+                                        } else if (local) TextButton(onClick = { editing = sensor }) { Text("Edit", color = DashboardTokens.Amber) }
+                                    }
+                                    SensorBatteryLabel(sensor, 14.sp)
+                                    if (local && expanded == sensor.id && sensor.sku.equals("H5179", true)) {
+                                        GoveeBatteryLink(sensor, store, { secure.cloudEnrollment() == owner }, onSensorsChanged)
+                                    }
+                                    sensor.lightLevel?.let { Text("Ambient light · $it" + if (sensor.isFresh()) "" else " (last reading)", color=DashboardTokens.Muted) }
+                                    val assigned = state.preferences.greenhouses.firstOrNull { it.id == state.preferences.sensorHouse(sensor) }
+                                    val readingStatus = when {
+                                        assigned?.isMonitoring() == false -> "Monitoring off · See Settings → Greenhouses"
+                                        sensor.isFresh() -> if (sensor.isWifiSensor) "Wi-Fi" else "Online"
+                                        sensor.isWifiSensor && sensor.updatedAtEpochMs > 0 ->
+                                            "Last read ${((System.currentTimeMillis() - sensor.updatedAtEpochMs) / 60_000L).coerceAtLeast(0)}m ago"
+                                        sensor.isWifiSensor -> "Waiting for first reading"
+                                        sensor.updatedAtEpochMs == 0L && sensor.id.startsWith("shelly:") -> "Waiting for first reading"
+                                        else -> "Offline"
+                                    }
+                                    Text(listOfNotNull(assigned?.name ?: "Choose a greenhouse", sensor.zone.takeIf { assigned != null }, readingStatus).joinToString(" · "), color=DashboardTokens.Muted)
+                                    if(local && expanded==sensor.id && sensor.greenhouseId!=state.preferences.activeGreenhouse.id) {
+                                        ActionButton("Assign to ${state.preferences.activeGreenhouse.name}",d,t){onAssign(sensor.id,if (assigned == null) "Unassigned" else sensor.zone);expanded=null}
+                                    }
+                                    if(local && expanded==sensor.id)FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){(1..4).forEach{z->
+                                        ActionButton("Zone $z",d,t){onAssign(sensor.id,"Zone $z");expanded=null}
+                                    }}
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
-        if (local || wifiGateway != null) item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (local) ShellyConnections(house.id, house.name, { removed = store.removed(); onSensorsChanged() })
-                if (wifiGateway != null && house.isMonitoring()) {
-                    GeneralSettingRow("Add Shelly Wi-Fi sensor", icon = DashboardIcon.Wifi) { addingWifi = true }
-                }
-                if (local) {
-                    GeneralSettingRow("Shelly power plug", icon = DashboardIcon.Plug) { powerOpen = true }
-                    EnvironmentalConnection(house.id) { removed = store.removed(); onSensorsChanged() }
-                    GeneralSettingRow(if (state.goveeConnected) "Manage Govee" else "Add Govee sensors",
-                        icon = DashboardIcon.Cloud) { editKey = true }
-                    if (state.goveeConnected && forgotten.isNotEmpty()) TextButton(onClick = { searchingGovee = true }) { Text("Add a Govee sensor again", color = DashboardTokens.Amber) }
-                    if (state.goveeConnected) TextButton(onClick = onRefresh) { Text("Find Govee sensors", color = DashboardTokens.Amber) }
-                    state.message?.let { Text(it, color = DashboardTokens.Muted) }
-                }
-            }
-        }
-        if(!local && state.sensors.isEmpty())item{Text("No sensors reported by the greenhouse server yet.",color=DashboardTokens.Muted)}
-        items(state.sensors,key={it.id}){sensor->
-            Column(Modifier.fillMaxWidth().background(DashboardTokens.PanelRaised,RoundedCornerShape(12.dp)).clickable(enabled=local && !sensor.isWifiSensor){expanded=if(expanded==sensor.id)null else sensor.id}.padding(14.dp)){
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(sensor.name,color=LocalSensorSlots.current.accent(sensor.id),fontSize=18.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-                    if (local && onPrefs!=null && state.preferences.greenhouses.any { it.id==sensor.greenhouseId }) TextButton(onClick={positioning=sensor}) { Text("Position",color=DashboardTokens.Amber) }
-                    if (sensor.isWifiSensor && wifiGateway != null) {
-                        TextButton(onClick = { editingWifi = sensor }) { Text("Edit", color = DashboardTokens.Amber) }
-                    } else if (local) TextButton(onClick = { editing = sensor }) { Text("Edit", color = DashboardTokens.Amber) }
-                }
-                SensorBatteryLabel(sensor, 14.sp)
-                if (local && expanded == sensor.id && sensor.sku.equals("H5179", true)) {
-                    GoveeBatteryLink(sensor, store, { secure.cloudEnrollment() == owner }, onSensorsChanged)
-                }
-                sensor.lightLevel?.let { Text("Ambient light · $it" + if (sensor.isFresh()) "" else " (last reading)", color=DashboardTokens.Muted) }
-                val assigned = state.preferences.greenhouses.firstOrNull { it.id == state.preferences.sensorHouse(sensor) }
-                val readingStatus = when {
-                    assigned?.isMonitoring() == false -> "Monitoring off · See Settings → Greenhouses"
-                    sensor.isFresh() -> if (sensor.isWifiSensor) "Wi-Fi" else "Online"
-                    sensor.isWifiSensor && sensor.updatedAtEpochMs > 0 ->
-                        "Last read ${((System.currentTimeMillis() - sensor.updatedAtEpochMs) / 60_000L).coerceAtLeast(0)}m ago"
-                    sensor.isWifiSensor -> "Waiting for first reading"
-                    sensor.updatedAtEpochMs == 0L && sensor.id.startsWith("shelly:") -> "Waiting for first reading"
-                    else -> "Offline"
-                }
-                Text(listOfNotNull(assigned?.name ?: "Choose a greenhouse", sensor.zone.takeIf { assigned != null }, readingStatus).joinToString(" · "), color=DashboardTokens.Muted)
-                if(local && expanded==sensor.id && sensor.greenhouseId!=state.preferences.activeGreenhouse.id) {
-                    ActionButton("Assign to ${state.preferences.activeGreenhouse.name}",d,t){onAssign(sensor.id,if (assigned == null) "Unassigned" else sensor.zone);expanded=null}
-                }
-                if(local && expanded==sensor.id)FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){(1..4).forEach{z->
-                    ActionButton("Zone $z",d,t){onAssign(sensor.id,"Zone $z");expanded=null}
-                }}
-            }
-        }
-        if (local && removed.isNotEmpty()) {
-            item { TextButton(onClick = { showRemoved = !showRemoved }) {
-                Text(if (showRemoved) "Hide removed sensors" else "Add a removed sensor (${removed.size})", color = DashboardTokens.Amber)
-            } }
-            if (showRemoved) items(removed, key = { "removed-${it.id}" }) { sensor ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(sensor.name, Modifier.weight(1f), color = Color.White)
-                    TextButton(onClick = { forgetting = sensor }) { Text("Forget", color = DashboardTokens.Danger) }
-                    TextButton(onClick = { change { store.addBack(sensor.id) } }) { Text("Add back", color = DashboardTokens.Amber) }
-                }
-            }
-        }
-
     }
 }
 @Composable internal fun SensorLabelDialog(name: String, onForget: () -> Unit, onClose: () -> Unit, onSave: (String) -> Unit, onRemove: () -> Unit) {

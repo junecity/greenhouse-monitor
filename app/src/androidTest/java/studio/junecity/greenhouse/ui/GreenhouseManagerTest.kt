@@ -48,6 +48,35 @@ class GreenhouseManagerTest {
         compose.waitUntil(12_000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test fun connectedSensorsScrollBelowTheSetupActions() = withOwner {
+        val sensors = (1..24).map { GoveeSensor("sensor-$it", "H5179", "Bench sensor $it") }
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            activity.setContent {
+                StageScreen(GreenhouseUiState(screen = AppScreen.Settings, standalone = true, sensors = sensors),
+                    DeviceStatus(90, true, true), java.time.LocalDateTime.now(), {}, {}, {}, {},
+                    { _, _, _ -> }, { _, _ -> }, {}, {}, { _, _, _ -> }, {}, Modifier.fillMaxSize(), openSensors = true)
+            }
+        }
+        val setup = compose.onNodeWithText("Add Govee sensors").assertIsDisplayed()
+        val heading = compose.onNodeWithText("Connected sensors").assertIsDisplayed()
+        val setupBounds = setup.fetchSemanticsNode().boundsInRoot
+        val headingBounds = heading.fetchSemanticsNode().boundsInRoot
+        assertTrue(setupBounds.bottom <= headingBounds.top)
+        val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        val preview = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+        try {
+            java.io.File(instrumentation.targetContext.cacheDir, "connected-sensors.png").outputStream().use {
+                check(preview.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+            }
+        } finally { preview.recycle() }
+        val list = compose.onNodeWithTag("connected-sensors")
+        list.performScrollToIndex(sensors.lastIndex)
+        compose.onNodeWithText(sensors.last().name).assertIsDisplayed()
+        assertEquals(setupBounds, setup.fetchSemanticsNode().boundsInRoot)
+        assertEquals(headingBounds, heading.fetchSemanticsNode().boundsInRoot)
+    }
+
     @Test fun addingAfterADeclinedRequestReusesItsIdentityAndOpensTheNewLocalPlan() = withOwner { owner ->
         val context = compose.activity
         val cache = GreenhousePlanCache(context, owner)

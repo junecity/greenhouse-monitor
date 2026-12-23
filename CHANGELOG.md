@@ -2,6 +2,11 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-12-23 — Greenhouse Studio 2.50.14 (135) · Connected sensors
+
+- Settings → Devices → Sensors shows added sensors in a separate card below the setup options. Scroll the card independently to reach more sensors. Sensor placement and editing remain on each row.
+- Verified independent scrolling with 24 sensors while the setup buttons stayed in place. Three Android 15 instrumentation cases and all 245 JVM tests passed. Lint reported zero errors. The signed APK upgraded from 2.50.13.
+
 ## 2026-12-23 — Greenhouse Studio 2.50.13 (134) · Shelly Wi-Fi Dashboard
 
 - When the selected greenhouse has no live contributors, the Dashboard displays its latest Shelly H&T Wi-Fi reading for up to 125 minutes. The gauge shows the reading's age, and the tiles identify the values as last readings. Live contributors take priority.
