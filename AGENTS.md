@@ -3,7 +3,7 @@
 ## 2026-12-22 · Shelly H&T Gen3 direct Wi-Fi preview
 
 - Add the Wi-Fi option beside Shelly Bluetooth in Settings → Devices → Sensors. Pair to the selected greenhouse under the same account in standalone, paired viewer, or greenhouse server mode. The phone joins the sensor setup network once, configures local Wi-Fi and disables Shelly Cloud. The sensor uses its own credential and TLS WebSocket to send temperature and humidity directly to the Greenhouse Studio backend.
-- Keep direct Wi-Fi readings separate from collector snapshots and merge them into the foreground Dashboard and History by greenhouse. Follow the existing freshness window and show older readings with their observation times. The backend retains seven days of this sensor stream. Alerts, widgets, the live backend deployment, and physical Shelly verification remain outside this preview.
+- Keep direct Wi-Fi readings separate from collector snapshots and merge them into the foreground Dashboard and History by greenhouse. Follow the existing freshness window and show older readings with their observation times. The backend retains seven days of this sensor stream. Alerts, widgets, and physical Shelly verification remain outside this release.
 
 ## 2026-12-06 · Greenhouse-wide temperature trend warnings
 
