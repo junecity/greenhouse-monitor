@@ -2,6 +2,11 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-12-23 — Greenhouse Studio 2.50.12 (133) · Shelly Wi-Fi History
+
+- History draws a solid line between Shelly H&T Wi-Fi reports up to 125 minutes apart. Longer gaps stay open with hollow markers on both edges. Daily charts and other sensors keep their existing chart behavior.
+- Verified both History views on Android 15 with simulated Shelly reports and a 140-minute gap. Two instrumentation cases and 245 JVM tests passed. Lint reported zero errors. The signed APK upgraded from 2.50.11.
+
 ## 2026-12-22 — Greenhouse Studio 2.50.11 (132) · Shelly Wi-Fi password visibility
 
 - The Wi-Fi password starts masked. The field’s Show and Hide actions let users check the password without changing it. Use the password keyboard in both states. Mask the field again when changing networks or leaving the setup step.

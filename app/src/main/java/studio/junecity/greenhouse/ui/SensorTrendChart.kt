@@ -32,7 +32,22 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.*
 
-internal data class TrendSensor(val id: String, val name: String, val timeline: SensorTimeline, val color: Color)
+internal data class TrendSensor(
+    val id: String,
+    val name: String,
+    val timeline: SensorTimeline,
+    val color: Color,
+    val shellyWifi: Boolean = false,
+)
+
+// AA-powered Shelly H&T units report at least every two hours when connected.
+// Allow five more minutes for delivery. History stores no per-reading power mode.
+internal fun trendGapLimit(daily: Boolean, shellyWifi: Boolean): Long = when {
+    daily -> DAY_MS
+    shellyWifi -> 125 * 60_000L
+    else -> READING_LIFETIME
+}
+
 private data class Sample(val time: Long, val value: Double)
 internal fun Metric.displayName() = when (this) {
     Metric.Vpd -> "VPD"
@@ -81,6 +96,13 @@ private fun axis(values: List<List<Sample>>, metric: Metric): List<Double> {
         Box(modifier, contentAlignment = Alignment.Center) { Text("No readings in this period", color = DashboardTokens.Muted) }
         return
     }
+    val gaps = remember(lines, series, daily) {
+        lines.mapIndexed { index, samples ->
+            val limit = trendGapLimit(daily, series[index].shellyWifi)
+            samples.zipWithNext { first, second -> second.time - first.time > limit }
+        }
+    }
+    val showsGapMarkers = !daily && series.indices.any { series[it].shellyWifi && true in gaps[it] }
     val span = (end - start).coerceAtLeast(1L)
     val selectedFraction = ((selected ?: end) - start).toFloat() / span
     val action by rememberUpdatedState(onSelect)
@@ -94,28 +116,33 @@ private fun axis(values: List<List<Sample>>, metric: Metric): List<Double> {
     }
     val labelWidth = if (metric == Metric.Vpd) 55.dp else 43.dp
     val number = remember { java.text.DecimalFormat("0.##") }
-    val plot = remember(lines, series, ticks, start, span, reveal, daily) {
+    val plot = remember(lines, gaps, series, ticks, start, span, reveal, daily) {
         Modifier.drawWithCache {
             fun x(time: Long) = ((time - start).toDouble() / span * size.width).toFloat()
             fun y(value: Double) = ((ticks.last() - value) / (ticks.last() - ticks.first()) * size.height).toFloat()
             val paths = ArrayList<Path>()
-            val singletons = ArrayList<List<Offset>>()
-            val gap = if (daily) DAY_MS else READING_LIFETIME
-            for (samples in lines) {
+            val markers = ArrayList<List<Offset>>()
+            val gapEdges = ArrayList<List<Offset>>()
+            for ((index, samples) in lines.withIndex()) {
                 val path = Path()
                 val dots = ArrayList<Offset>()
+                val edges = ArrayList<Offset>()
+                val markGaps = !daily && series[index].shellyWifi
                 samples.forEachIndexed { i, sample ->
-                    val first = i == 0 || sample.time - samples[i - 1].time > gap
+                    val previous = gaps[index].getOrNull(i - 1)
+                    val next = gaps[index].getOrNull(i)
                     val point = Offset(x(sample.time), y(sample.value))
-                    if (first) {
-                        path.moveTo(point.x, point.y)
-                        if (i == samples.lastIndex || samples[i+1].time - sample.time > gap) dots.add(point)
-                    } else path.lineTo(point.x, point.y)
+                    if (previous == false) path.lineTo(point.x, point.y)
+                    else path.moveTo(point.x, point.y)
+                    if (markGaps && (previous == true || next == true)) edges.add(point)
+                    else if (previous != false && next != false) dots.add(point)
                 }
                 paths.add(path)
-                singletons.add(dots)
+                markers.add(dots)
+                gapEdges.add(edges)
             }
             val line = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
+            val ring = Stroke(1.5.dp.toPx())
             onDrawBehind {
                 ticks.forEach { drawLine(DashboardTokens.Divider, Offset(0f, y(it)), Offset(size.width,y(it)), 1.dp.toPx()) }
                 for (i in 1..3) {
@@ -124,8 +151,13 @@ private fun axis(values: List<List<Sample>>, metric: Metric): List<Double> {
                 }
                 clipRect(right = size.width * reveal.value) {
                     paths.forEachIndexed { i, path ->
-                        drawPath(path, series[i].color, style = line)
-                        singletons[i].forEach { drawCircle(series[i].color, 2.dp.toPx(), it) }
+                        val color = series[i].color
+                        drawPath(path, color, style = line)
+                        markers[i].forEach { drawCircle(color, 2.dp.toPx(), it) }
+                        gapEdges[i].forEach {
+                            drawCircle(DashboardTokens.Background, 3.dp.toPx(), it)
+                            drawCircle(color, 3.dp.toPx(), it, style = ring)
+                        }
                     }
                 }
             }
@@ -180,6 +212,10 @@ private fun axis(values: List<List<Sample>>, metric: Metric): List<Double> {
                 else -> "h:mm a"
             }
             listOf(start, start + span/2, end).forEach { Text(if (daily) utcDay(it) else chartTime(it,pattern), color=DashboardTokens.Muted, fontSize=11.sp) }
+        }
+        if (showsGapMarkers) {
+            Text("○ Shelly reporting gap", Modifier.padding(start = labelWidth),
+                color = DashboardTokens.Muted, fontSize = 11.sp)
         }
     }
 }

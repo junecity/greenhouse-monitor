@@ -277,7 +277,8 @@ import kotlin.math.roundToInt
         }.filter { it.timestampEpochMs in start..end }.groupBy { it.sensorId }.toSortedMap()
             .entries.map { (id, rows) ->
                 val timeline = studio.junecity.greenhouse.data.SensorTimeline(rows)
-                TrendSensor(id, inventory[id]?.name ?: rows.maxBy { it.timestampEpochMs }.sensorName, timeline, slots.accent(id))
+                TrendSensor(id, inventory[id]?.name ?: rows.maxBy { it.timestampEpochMs }.sensorName,
+                    timeline, slots.accent(id), shellyWifi = rows.first().isWifiSensor)
             }
     }
     var cursor by remember(hours, state.metric, inspectDay) { mutableStateOf<Long?>(null) }

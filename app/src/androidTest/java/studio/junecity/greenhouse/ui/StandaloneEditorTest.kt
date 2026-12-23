@@ -1700,6 +1700,35 @@ class StandaloneEditorTest {
         }
     }
 
+    @Test fun historyShowsShellyReportingGapsAtSixAndTwentyFourHours() {
+        val now = System.currentTimeMillis()
+        val sensorId = studio.junecity.greenhouse.cloud.wifiSensorId("aa-fixture")
+        val reports = listOf(345L to 77.0, 340L to 75.0, 335L to 72.0,
+            275L to 70.5, 155L to 69.5, 15L to 72.0).map { (minutesAgo, temperature) ->
+            HistoryReading(sensorId, "Shelly H&T", temperature, 70.0, now - minutesAgo * 60_000)
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                activity.setContent {
+                    StageScreen(GreenhouseUiState(screen = AppScreen.History, standalone = true, history = reports),
+                        DeviceStatus(100, true, true), java.time.LocalDateTime.now(),
+                        {}, {}, {}, {}, { _, _, _ -> }, { _, _ -> }, {}, {}, { _, _, _ -> }, {},
+                        Modifier.fillMaxSize())
+                }
+            }
+            find("○ Shelly reporting gap")
+            find("Shelly H&T")
+            SystemClock.sleep(600)
+            screenshot("shelly-aa-history-24h")
+            click("24h ▾")
+            click("6h")
+            find("○ Shelly reporting gap")
+            SystemClock.sleep(600)
+            screenshot("shelly-aa-history-6h")
+        }
+    }
+
     @Test fun openComparisonReplayAndOvernightReport() {
         val now = System.currentTimeMillis()
         val night = studio.junecity.greenhouse.data.NightWindow.at(now)
