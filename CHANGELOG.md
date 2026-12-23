@@ -2,6 +2,11 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-12-22 — Greenhouse Studio 2.50.10 (131) · Shelly Wi-Fi network picker
+
+- Choose Wi-Fi network lists nearby 2.4 GHz networks in Shelly sensor setup. Enter the password after choosing the greenhouse network. Manually enter a hidden network or skip the Android permission needed for scanning.
+- Verified selecting an access point from Android’s scan results on Android 10 and 15. Android 15 also passed the onboarding, manual entry, automatic first-reading and tutorial playback checks. The signed build installed over 2.50.9. All 243 JVM tests passed, and lint reported no errors. Physical Shelly verification remains pending. Published the signed APK to the existing Drive file only. Drive confirmed 69,159,902 bytes. The shop continues to offer 2.50.9.
+
 ## 2026-12-22 — Greenhouse Studio 2.50.9 (130) · Guided Shelly Wi-Fi setup preview
 
 - Settings → Devices → Add Shelly Wi-Fi sensor keeps setup in Greenhouse Studio. Enter the greenhouse Wi-Fi details, wake the sensor, and approve Android’s connection prompt. The app sends the settings locally, releases the temporary connection, and checks for the first reading.

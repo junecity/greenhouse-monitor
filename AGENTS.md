@@ -1,5 +1,10 @@
 # Greenhouse Monitor — Codex project memory (AGENTS.md)
 
+## 2026-12-22 · Greenhouse Wi-Fi network selection
+
+- Add Shelly Wi-Fi sensor offers a foreground scan for the greenhouse router. Show visible 2.4 GHz network names once and exclude ShellyHTG3 setup networks. Ask for the precise-location permission only when the user chooses to scan. Keep scan results and credentials local. Manual entry remains available for hidden networks and when scanning is unavailable.
+- Keep this selection separate from the later Android connection prompt for the sensor’s temporary network.
+
 ## 2026-12-22 · Guided Shelly H&T Gen3 Wi-Fi setup
 
 - Ask for greenhouse Wi-Fi details once, then wake the sensor and open Android’s connection prompt for the ShellyHTG3 setup network. Pass only the local setup calls through the temporary network. Release it on success, timeout or cancellation. Poll the existing cloud registration for the first reading after releasing the connection.

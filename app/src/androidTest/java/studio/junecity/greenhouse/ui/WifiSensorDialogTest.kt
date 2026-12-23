@@ -29,6 +29,7 @@ import studio.junecity.greenhouse.cloud.CloudApiConfig
 import studio.junecity.greenhouse.cloud.CloudDeviceRole
 import studio.junecity.greenhouse.cloud.CloudRuntime
 import studio.junecity.greenhouse.cloud.WIFI_SENSOR_SKU
+import studio.junecity.greenhouse.cloud.WifiNetworkScan
 import studio.junecity.greenhouse.cloud.WifiSetupNetworkUnavailable
 import studio.junecity.greenhouse.model.AppScreen
 import studio.junecity.greenhouse.model.DeviceStatus
@@ -45,7 +46,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 class WifiSensorDialogTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     @get:Rule val wifiPermission: GrantPermissionRule = if (Build.VERSION.SDK_INT >= 33) {
-        GrantPermissionRule.grant(Manifest.permission.NEARBY_WIFI_DEVICES)
+        GrantPermissionRule.grant(Manifest.permission.NEARBY_WIFI_DEVICES,
+            Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
     } else {
         GrantPermissionRule.grant(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
     }
@@ -74,7 +76,9 @@ class WifiSensorDialogTest {
         failFirstReadingCheck.set(true)
         compose.activityRule.scenario.onActivity { activity ->
             activity.setContent {
-                WifiSensorDialog(gateway, "north-floor", "North greenhouse", {}, {}) { _, ticket, ssid, password, manual ->
+                WifiSensorDialog(gateway, "north-floor", "North greenhouse", {}, {},
+                    scanNetworks = { WifiNetworkScan(listOf("Greenhouse", "Workshop"), fresh = true) },
+                ) { _, ticket, ssid, password, manual ->
                     assertEquals("fixture", ticket.id)
                     assertEquals("Greenhouse", ssid)
                     assertEquals("greenhouse-fixture", password)
@@ -83,7 +87,7 @@ class WifiSensorDialogTest {
                 }
             }
         }
-        enterWifiDetails()
+        enterWifiDetails(pickScannedNetwork = true)
         compose.onNodeWithText("Open Wi-Fi settings").assertDoesNotExist()
         compose.onNodeWithText("Connect sensor").performClick()
         compose.waitUntil(15_000) {
@@ -95,6 +99,22 @@ class WifiSensorDialogTest {
         assertEquals(setOf("name", "zone"), payload.keys().asSequence().toSet())
         assertEquals(path, checkNotNull(requests.poll(5, TimeUnit.SECONDS)).first)
         assertEquals(path, checkNotNull(requests.poll(5, TimeUnit.SECONDS)).first)
+    }
+
+    @Test fun listsAndSelectsAnAccessPointFromAndroidScanResults() {
+        val accessPoint = InstrumentationRegistry.getArguments().getString("wifiFixtureSsid")
+        assumeTrue(!accessPoint.isNullOrBlank())
+        val ssid = checkNotNull(accessPoint)
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent { WifiSensorDialog(gateway, "north-floor", "North greenhouse", {}, {}) }
+        }
+        compose.onNodeWithText("Choose Wi-Fi network").performScrollTo().performClick()
+        compose.waitUntil(15_000) { compose.onAllNodesWithText(ssid).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(ssid).performScrollTo().performClick()
+        compose.onNodeWithText("Add Shelly H&T (Wi-Fi)").assertIsDisplayed()
+        compose.onNodeWithText(ssid).assertIsDisplayed()
+        compose.onNodeWithText("Continue").assertIsEnabled()
+        check(requests.isEmpty()) { "Choosing Wi-Fi must not start cloud registration." }
     }
 
     @Test fun declinedConnectionOffersManualSetupWithoutRegisteringAgain() {
@@ -143,9 +163,16 @@ class WifiSensorDialogTest {
         compose.onNodeWithText("Set up manually").performScrollTo().assertIsDisplayed()
     }
 
-    private fun enterWifiDetails() {
+    private fun enterWifiDetails(pickScannedNetwork: Boolean = false) {
         compose.onNodeWithText("Continue").assertIsNotEnabled()
-        compose.onNodeWithText("Wi-Fi network name").performScrollTo().performTextInput("Greenhouse")
+        compose.onNodeWithText("Choose Wi-Fi network").performScrollTo().performClick()
+        if (pickScannedNetwork) {
+            compose.waitUntil(5_000) { compose.onAllNodesWithText("Greenhouse").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Greenhouse").performScrollTo().performClick()
+        } else {
+            compose.onNodeWithText("Enter manually").performClick()
+            compose.onNodeWithText("Wi-Fi network name").performScrollTo().performTextInput("Greenhouse")
+        }
         compose.onNodeWithText("Wi-Fi password").performScrollTo().performTextInput("greenhouse-fixture")
         compose.onNodeWithText("Continue").performClick()
         compose.waitUntil(5_000) {

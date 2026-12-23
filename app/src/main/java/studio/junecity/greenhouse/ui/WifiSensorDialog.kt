@@ -36,6 +36,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import studio.junecity.greenhouse.cloud.AuthenticatedCloudGateway
 import studio.junecity.greenhouse.cloud.CloudApiException
+import studio.junecity.greenhouse.cloud.WifiNetworkScan
+import studio.junecity.greenhouse.cloud.scanShellyWifiNetworks
 import studio.junecity.greenhouse.cloud.WifiSensorPairing
 import studio.junecity.greenhouse.cloud.WifiSensorSetup
 import studio.junecity.greenhouse.cloud.WifiSetupNetworkUnavailable
@@ -50,12 +52,15 @@ internal fun WifiSensorDialog(
     houseName: String,
     onClose: () -> Unit,
     onChanged: () -> Unit,
+    scanNetworks: suspend (Context) -> WifiNetworkScan = ::scanShellyWifiNetworks,
     configureSensor: suspend (Context, WifiSensorPairing, String, String, Boolean) -> Unit = WifiSensorSetup::configure,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("Shelly H&T") }
     var ssid by remember { mutableStateOf("") }
+    var choosingNetwork by remember { mutableStateOf(false) }
+    var manualNetworkName by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var pairing by remember { mutableStateOf<WifiSensorPairing?>(null) }
     var step by remember { mutableStateOf(WifiSetupStep.Details) }
@@ -96,7 +101,7 @@ internal fun WifiSensorDialog(
         status = null
         connection = scope.launch {
             try {
-                configureSensor(context, ticket, ssid.trim(), password, manual)
+                configureSensor(context, ticket, ssid, password, manual)
                 password = ""
                 checking = true
                 step = WifiSetupStep.Waiting
@@ -167,6 +172,19 @@ internal fun WifiSensorDialog(
         }
     }
 
+    if (choosingNetwork) {
+        WifiNetworkPicker(ssid, onSelect = { network ->
+            if (network != ssid) password = ""
+            ssid = network
+            manualNetworkName = false
+            choosingNetwork = false
+        }, onManual = {
+            manualNetworkName = true
+            choosingNetwork = false
+        }, onClose = { choosingNetwork = false }, scan = scanNetworks)
+        return
+    }
+
     AlertDialog(
         onDismissRequest = dismiss,
         containerColor = DashboardTokens.PanelRaised,
@@ -180,8 +198,22 @@ internal fun WifiSensorDialog(
                         OutlinedTextField(name, { name = it.take(64) }, Modifier.fillMaxWidth(),
                             enabled = editable && pairing == null,
                             label = { Text("Sensor name") }, singleLine = true, colors = wifiSensorFieldColors())
-                        OutlinedTextField(ssid, { ssid = it }, Modifier.fillMaxWidth(), enabled = editable,
-                            label = { Text("Wi-Fi network name") }, singleLine = true, colors = wifiSensorFieldColors())
+                        if (manualNetworkName) {
+                            OutlinedTextField(ssid, {
+                                if (it != ssid) password = ""
+                                ssid = it
+                            }, Modifier.fillMaxWidth(), enabled = editable,
+                                label = { Text("Wi-Fi network name") }, singleLine = true, colors = wifiSensorFieldColors())
+                            TextButton(enabled = editable, onClick = { choosingNetwork = true }) {
+                                Text("Choose Wi-Fi network", color = DashboardTokens.Amber)
+                            }
+                        } else if (editable) {
+                            GeneralSettingRow(ssid.ifBlank { "Choose Wi-Fi network" }, icon = DashboardIcon.Wifi) {
+                                choosingNetwork = true
+                            }
+                        } else {
+                            Text(ssid, color = DashboardTokens.White)
+                        }
                         OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), enabled = editable,
                             label = { Text("Wi-Fi password") }, singleLine = true, colors = wifiSensorFieldColors(),
                             visualTransformation = PasswordVisualTransformation())
