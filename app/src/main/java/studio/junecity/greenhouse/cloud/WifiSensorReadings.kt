@@ -8,8 +8,14 @@ import studio.junecity.greenhouse.model.HistoryReading
 private const val WIFI_SENSOR_PREFIX = "shelly-wifi:"
 internal const val WIFI_SENSOR_SKU = "Shelly H&T Gen3 Wi-Fi"
 internal const val WIFI_SENSOR_HISTORY_MS = 7L * 24 * 60 * 60 * 1000
+// A connected H&T on AA power reports at least every two hours, plus delivery time.
+internal const val WIFI_SENSOR_REPORT_WINDOW_MS = 125 * 60_000L
 
 internal val GoveeSensor.isWifiSensor: Boolean get() = sku == WIFI_SENSOR_SKU
+
+internal fun lastWifiClimateReading(assignedSensors: List<GoveeSensor>, now: Long): GoveeSensor? =
+    assignedSensors.filter { it.isWifiSensor && it.isFresh(now, WIFI_SENSOR_REPORT_WINDOW_MS) }
+        .maxByOrNull { it.updatedAtEpochMs }
 
 internal class WifiSensorReadings(val sensors: List<GoveeSensor>, val history: List<HistoryReading>)
 

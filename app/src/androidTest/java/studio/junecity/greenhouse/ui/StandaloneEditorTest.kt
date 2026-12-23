@@ -1700,6 +1700,45 @@ class StandaloneEditorTest {
         }
     }
 
+    @Test fun dashboardShowsLastShellyWifiReadingUntilLiveDataArrivesOrTheReadingExpires() {
+        val now = System.currentTimeMillis()
+        val shelly = GoveeSensor(studio.junecity.greenhouse.cloud.wifiSensorId("dashboard-aa"),
+            studio.junecity.greenhouse.cloud.WIFI_SENSOR_SKU, "Shelly H&T", 72.0, 32.0, true,
+            now - 42 * 60_000L, greenhouseId = "frame")
+        val otherHouse = shelly.copy(id = "other-shelly", greenhouseId = "other", temperatureF = 95.0,
+            updatedAtEpochMs = now)
+        val live = GoveeSensor("live", "H5179", "Bench", 68.0, 55.0, true, now, greenhouseId = "frame")
+        val preferences = AppPreferences(greenhouses = listOf(GreenhouseConfig(id = "frame", name = "A-Frame"),
+            GreenhouseConfig(id = "other", name = "Other")), activeGreenhouseId = "frame")
+        val sensorState = androidx.compose.runtime.mutableStateOf(listOf(shelly, otherHouse))
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                activity.setContent {
+                    DashboardScreen(GreenhouseUiState(standalone = true, sensors = sensorState.value,
+                        preferences = preferences), DeviceStatus(96, true, true),
+                        java.time.LocalDateTime.now(), {}, onMonitoring = {})
+                }
+            }
+            find("Last Temp")
+            find("Last RH")
+            find("72°F")
+            find("32% RH")
+            find("Last read 42m ago")
+            find("0 live")
+            SystemClock.sleep(600)
+            screenshot("shelly-aa-dashboard")
+            scenario.onActivity { sensorState.value = listOf(shelly, live, otherHouse) }
+            find("Avg Temp")
+            find("68°F")
+            find("55% RH")
+            scenario.onActivity { sensorState.value = listOf(shelly.copy(updatedAtEpochMs = now - 126 * 60_000L), otherHouse) }
+            find("Avg Temp")
+            find("— RH")
+            find("0 live")
+        }
+    }
+
     @Test fun historyShowsShellyReportingGapsAtSixAndTwentyFourHours() {
         val now = System.currentTimeMillis()
         val sensorId = studio.junecity.greenhouse.cloud.wifiSensorId("aa-fixture")

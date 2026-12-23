@@ -23,6 +23,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import studio.junecity.greenhouse.cloud.WIFI_SENSOR_REPORT_WINDOW_MS
 import studio.junecity.greenhouse.data.READING_LIFETIME
 import studio.junecity.greenhouse.data.SensorTimeline
 import studio.junecity.greenhouse.model.DAY_MS
@@ -40,11 +41,9 @@ internal data class TrendSensor(
     val shellyWifi: Boolean = false,
 )
 
-// AA-powered Shelly H&T units report at least every two hours when connected.
-// Allow five more minutes for delivery. History stores no per-reading power mode.
 internal fun trendGapLimit(daily: Boolean, shellyWifi: Boolean): Long = when {
     daily -> DAY_MS
-    shellyWifi -> 125 * 60_000L
+    shellyWifi -> WIFI_SENSOR_REPORT_WINDOW_MS
     else -> READING_LIFETIME
 }
 

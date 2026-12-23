@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import studio.junecity.greenhouse.cloud.lastWifiClimateReading
 import studio.junecity.greenhouse.data.SpatialInterpolator
 import studio.junecity.greenhouse.model.*
 import java.time.LocalDateTime
@@ -101,11 +102,16 @@ private val ProEdge=DashboardTokens.PanelEdge
             onSaveFans.takeIf { state.standalone || state.preferences.cameraMode != CameraMode.ViewerClient },
             onDismiss = { fanOpen = false })
         val assigned = state.sensors.filter { it.greenhouseId == greenhouse.id }
-        val contributors = SpatialInterpolator.currentContributors(assigned, greenhouse, System.currentTimeMillis())
-        val temperature=SpatialInterpolator.averageOfReadings(contributors, greenhouse, Metric.Temperature)
-        val humidity=SpatialInterpolator.averageOfReadings(contributors, greenhouse, Metric.Humidity)
-        val vpd=SpatialInterpolator.averageOfReadings(contributors, greenhouse, Metric.Vpd)
-        val dewPoint=SpatialInterpolator.averageOfReadings(contributors, greenhouse, Metric.DewPoint)
+        val at = System.currentTimeMillis()
+        val contributors = SpatialInterpolator.currentContributors(assigned, greenhouse, at)
+        val lastReading = if (contributors.isEmpty()) lastWifiClimateReading(assigned, at) else null
+        fun climateValue(metric: Metric) = lastReading?.let { SpatialInterpolator.value(it, metric) }
+            ?: SpatialInterpolator.averageOfReadings(contributors, greenhouse, metric)
+        val temperature = climateValue(Metric.Temperature)
+        val humidity = climateValue(Metric.Humidity)
+        val vpd = climateValue(Metric.Vpd)
+        val dewPoint = climateValue(Metric.DewPoint)
+        val readingAge = lastReading?.let { (at - it.updatedAtEpochMs) / 60_000L }
         Column(Modifier.fillMaxSize()) {
         greenhouse.scheduledPauseAtEpochMs?.let { at ->
             val date = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
@@ -117,10 +123,20 @@ private val ProEdge=DashboardTokens.PanelEdge
             Row(Modifier.weight(.59f).fillMaxHeight(),horizontalArrangement=Arrangement.spacedBy(d(14f))){
                 Column(Modifier.weight(.46f),verticalArrangement=Arrangement.spacedBy(d(12f))){
                     WeatherCard(state,d,t,heatingSummary,onHeating,Modifier.weight(.38f).clickable(role=androidx.compose.ui.semantics.Role.Button, onClickLabel="Open seven-day forecast", onClick=onForecast))
-                    Row(Modifier.weight(.31f),horizontalArrangement=Arrangement.spacedBy(d(12f))){MiniMetric("Avg Temp",formatTemp(temperature),DashboardIcon.Thermometer,ProAmber,d,t,Modifier.weight(1f));MiniMetric("Avg RH",formatHumidity(humidity),DashboardIcon.Droplet,ProBlue,d,t,Modifier.weight(1f))}
-                    Row(Modifier.weight(.31f),horizontalArrangement=Arrangement.spacedBy(d(12f))){MiniMetric("VPD",vpd?.let{"%.1f kPa".format(it)}?:"—",DashboardIcon.Gauge,Color(0xFF8EEB75),d,t,Modifier.weight(1f));MiniMetric("Dew Point",formatTemp(dewPoint),DashboardIcon.Droplet,ProBlue,d,t,Modifier.weight(1f))}
+                    Row(Modifier.weight(.31f), horizontalArrangement = Arrangement.spacedBy(d(12f))) {
+                        MiniMetric(if (lastReading == null) "Avg Temp" else "Last Temp", formatTemp(temperature),
+                            DashboardIcon.Thermometer, ProAmber, d, t, Modifier.weight(1f), lastReading != null)
+                        MiniMetric(if (lastReading == null) "Avg RH" else "Last RH", formatHumidity(humidity),
+                            DashboardIcon.Droplet, ProBlue, d, t, Modifier.weight(1f), lastReading != null)
+                    }
+                    Row(Modifier.weight(.31f), horizontalArrangement = Arrangement.spacedBy(d(12f))) {
+                        MiniMetric("VPD", vpd?.let { "%.1f kPa".format(it) } ?: "—", DashboardIcon.Gauge,
+                            Color(0xFF8EEB75), d, t, Modifier.weight(1f), lastReading != null)
+                        MiniMetric("Dew Point", formatTemp(dewPoint), DashboardIcon.Droplet,
+                            ProBlue, d, t, Modifier.weight(1f), lastReading != null)
+                    }
                 }
-                ClimateGauge(greenhouse.name,temperature,humidity,d,t,Modifier.weight(.54f).fillMaxHeight(),
+                ClimateGauge(greenhouse.name,temperature,humidity,readingAge,d,t,Modifier.weight(.54f).fillMaxHeight(),
                     onHeating ?: { onNavigate(AppScreen.Energy) }, onCool, { fanOpen = true }, onMonitoring)
             }
             Column(Modifier.weight(.41f).fillMaxHeight(),verticalArrangement=Arrangement.spacedBy(d(14f))){
@@ -188,7 +204,7 @@ private val ProEdge=DashboardTokens.PanelEdge
     }
 }
 
-@Composable private fun MiniMetric(label:String,value:String,icon:DashboardIcon,color:Color,d:(Float)->androidx.compose.ui.unit.Dp,t:(Float)->androidx.compose.ui.unit.TextUnit,modifier:Modifier) {
+@Composable private fun MiniMetric(label:String,value:String,icon:DashboardIcon,color:Color,d:(Float)->androidx.compose.ui.unit.Dp,t:(Float)->androidx.compose.ui.unit.TextUnit,modifier:Modifier, lastReading: Boolean) {
     ProPanel(modifier) {
         BoxWithConstraints(Modifier.fillMaxSize().dashboardLensClearance().padding(d(16f))) {
             val compact = maxWidth < d(142f)
@@ -200,7 +216,7 @@ private val ProEdge=DashboardTokens.PanelEdge
                 Column {
                     Text(label,color=DashboardTokens.Muted,fontSize=t(12f),fontWeight=FontWeight.Bold,
                         maxLines=if(compact) 2 else 1, lineHeight=t(14f))
-                    Text(value,color=Color.White,fontSize=t(27f),fontWeight=FontWeight.Black,maxLines=1,
+                    Text(value,color=if (lastReading) DashboardTokens.Muted else Color.White,fontSize=t(27f),fontWeight=FontWeight.Black,maxLines=1,
                         autoSize=if(compact) androidx.compose.foundation.text.TextAutoSize.StepBased(
                             minFontSize=12.sp, maxFontSize=t(27f).value.coerceAtLeast(12f).sp) else null)
                 }
@@ -210,7 +226,7 @@ private val ProEdge=DashboardTokens.PanelEdge
 }
 
 @Composable private fun ClimateGauge(
-    name:String, temp:Double?, humidity:Double?, d:(Float)->androidx.compose.ui.unit.Dp,
+    name:String, temp:Double?, humidity:Double?, readingAge:Long?, d:(Float)->androidx.compose.ui.unit.Dp,
     t:(Float)->androidx.compose.ui.unit.TextUnit, modifier:Modifier, onHeat:()->Unit,
     onCool:()->Unit, onFan:()->Unit, onMonitoring:(()->Unit)?
 ) {
@@ -226,14 +242,18 @@ private val ProEdge=DashboardTokens.PanelEdge
                 Canvas(Modifier.fillMaxSize()) {
                     val stroke=size.minDimension*.055f
                     drawArc(Color(0xFF292C30),135f,270f,false,style=Stroke(stroke,cap=StrokeCap.Round))
-                    drawArc(ProAmber.copy(alpha=.10f),135f,270f*progress,false,style=Stroke(stroke*2.5f,cap=StrokeCap.Round))
-                    drawArc(DashboardTokens.AmberBright,135f,270f*progress,false,style=Stroke(stroke,cap=StrokeCap.Round))
+                    if (readingAge == null) drawArc(ProAmber.copy(alpha=.10f),135f,270f*progress,false,style=Stroke(stroke*2.5f,cap=StrokeCap.Round))
+                    val arc = if (readingAge == null) DashboardTokens.AmberBright else DashboardTokens.Muted
+                    drawArc(arc,135f,270f*progress,false,style=Stroke(stroke,cap=StrokeCap.Round))
                 }
                 Column(Modifier.align(Alignment.Center),horizontalAlignment=Alignment.CenterHorizontally) {
                     DashboardIconView(DashboardIcon.House,Color(0xFF8EEB75),Modifier.size(d(30f)))
                     Text(name,color=Color.White,fontSize=t(18f),fontWeight=FontWeight.ExtraBold,maxLines=1)
-                    Text(formatTemp(temp),color=Color.White,fontSize=t(60f),fontWeight=FontWeight.Black,maxLines=1)
-                    Text("${formatHumidity(humidity)} RH",color=Color.White,fontSize=t(21f),fontWeight=FontWeight.Bold,maxLines=1)
+                    val readingColor = if (readingAge == null) Color.White else DashboardTokens.Muted
+                    Text(formatTemp(temp),color=readingColor,fontSize=t(60f),fontWeight=FontWeight.Black,maxLines=1)
+                    Text("${formatHumidity(humidity)} RH",color=readingColor,fontSize=t(21f),fontWeight=FontWeight.Bold,maxLines=1)
+                    if (readingAge != null) Text("Last read ${readingAge}m ago",
+                        color=DashboardTokens.Muted,fontSize=t(13f),maxLines=1)
                 }
                 if (onMonitoring != null) Text("Climate details ›", Modifier.align(Alignment.BottomCenter),
                     color=ProAmber, fontSize=t(13f),fontWeight=FontWeight.SemiBold, maxLines=1)

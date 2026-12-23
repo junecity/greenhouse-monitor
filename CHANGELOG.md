@@ -2,6 +2,11 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-12-23 — Greenhouse Studio 2.50.13 (134) · Shelly Wi-Fi Dashboard
+
+- When the selected greenhouse has no live contributors, the Dashboard displays its latest Shelly H&T Wi-Fi reading for up to 125 minutes. The gauge shows the reading's age, and the tiles identify the values as last readings. Live contributors take priority.
+- Verified the Dashboard fallback, live-reading priority, expiry and the 6-hour and 24-hour History views with simulated readings on Android 15. Both instrumentation cases and all 245 JVM tests passed. Lint reported zero errors, and the signed APK upgraded from 2.50.12.
+
 ## 2026-12-23 — Greenhouse Studio 2.50.12 (133) · Shelly Wi-Fi History
 
 - History draws a solid line between Shelly H&T Wi-Fi reports up to 125 minutes apart. Longer gaps stay open with hollow markers on both edges. Daily charts and other sensors keep their existing chart behavior.
