@@ -8,6 +8,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsDisplayed
@@ -46,12 +51,27 @@ class OnboardingAndTutorialsTest {
         compose.onNodeWithText("Forgot password?").assertIsDisplayed()
     }
 
+    @Test fun compactCardShowsInstallationLessonsWithoutOpeningASection() {
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                Box(Modifier.size(354.dp, 160.dp).testTag("tutorial-card")) { VideoTutorials() }
+            }
+        }
+        compose.onNodeWithContentDescription("Installation, 2 videos").assertIsDisplayed()
+        compose.onNodeWithText("Install Greenhouse Studio on Android").assertIsDisplayed()
+        compose.onNodeWithText("Greenhouse Studio overview").assertIsDisplayed()
+        val card = compose.onNodeWithTag("tutorial-card").captureToImage().asAndroidBitmap()
+        compose.activity.openFileOutput("tutorial-sections.png", android.content.Context.MODE_PRIVATE).use {
+            check(card.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+        }
+    }
+
     @Test fun everyBundledTutorialPlaysFromTheFreeLibrary() {
         compose.activityRule.scenario.onActivity {
             it.setContent { Box(Modifier.size(354.dp, 154.dp)) { VideoTutorials() } }
         }
         for (section in tutorialSections) {
-            compose.onNodeWithText(section.title).performScrollTo().performClick()
+            compose.onNodeWithContentDescription("${section.title}, ${section.lessons.size} videos").performScrollTo().assertIsDisplayed()
             for (tutorial in section.lessons) {
                 compose.onNode(hasText(tutorial.title) and hasClickAction()).performScrollTo().performClick()
                 compose.onNodeWithText("Close").assertIsDisplayed()
@@ -65,9 +85,8 @@ class OnboardingAndTutorialsTest {
                     }
                 }
                 compose.onNodeWithText("Close").performClick()
-                compose.onNodeWithText("Tutorials").assertIsDisplayed()
+                compose.onNodeWithText(tutorial.title).assertIsDisplayed()
             }
-            compose.onNodeWithText("‹ Sections").performClick()
         }
     }
 
@@ -82,7 +101,7 @@ class OnboardingAndTutorialsTest {
             }
         }
         compose.onNodeWithText("Tutorials").assertIsDisplayed()
-        compose.onNodeWithText("Connect & place sensors").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Install Greenhouse Studio on Android").assertIsDisplayed()
         compose.onNodeWithText("Live View").performClick()
         compose.onNodeWithText("Tutorials").assertIsDisplayed()
         compose.onNodeWithText("Test camera feed").assertDoesNotExist()

@@ -4,7 +4,11 @@ import android.net.Uri
 import androidx.annotation.RawRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
-import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -27,11 +31,11 @@ internal data class VideoTutorial(val title: String, @RawRes val video: Int, val
 internal data class TutorialSection(val title: String, val lessons: List<VideoTutorial>)
 
 internal val tutorialSections = listOf(
-    TutorialSection("Install & get started", listOf(
+    TutorialSection("Installation", listOf(
         VideoTutorial("Install Greenhouse Studio on Android", R.raw.tutorial_install, "0:31"),
         VideoTutorial("Greenhouse Studio overview", R.raw.tutorial_overview, "1:57"),
     )),
-    TutorialSection("Set up your greenhouse", listOf(
+    TutorialSection("Greenhouse setup", listOf(
         VideoTutorial("Set up your greenhouse", R.raw.tutorial_setup, "0:30"),
         VideoTutorial("Do I need a greenhouse phone?", R.raw.tutorial_why_server, "0:37"),
         VideoTutorial("Pair a greenhouse server phone", R.raw.tutorial_pairing, "0:33"),
@@ -62,12 +66,9 @@ internal val tutorialSections = listOf(
 
 @Composable
 internal fun VideoTutorials(modifier: Modifier = Modifier, message: String? = null, action: (@Composable () -> Unit)? = null) {
-    var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    var playing by rememberSaveable { mutableStateOf<String?>(null) }
-    val section = tutorialSections.firstOrNull { it.title == selected }
-    val sectionScroll = rememberScrollState()
-    BackHandler(enabled = section != null && playing == null) { selected = null }
-    section?.lessons?.firstOrNull { it.title == playing }?.let { tutorial ->
+    var playing by rememberSaveable { mutableStateOf<Int?>(null) }
+    tutorialSections.asSequence().flatMap { it.lessons.asSequence() }
+        .firstOrNull { it.video == playing }?.let { tutorial ->
         val uri = Uri.parse("android.resource://${LocalContext.current.packageName}/${tutorial.video}")
         MoviePlayer(uri, tutorial.title) { playing = null }
     }
@@ -76,28 +77,21 @@ internal fun VideoTutorials(modifier: Modifier = Modifier, message: String? = nu
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Tutorials", Modifier.weight(1f), color = DashboardTokens.White,
                 fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            if (section != null) {
-                Text("‹ Sections", Modifier.clickable(role = Role.Button) { selected = null }
-                    .padding(horizontal = 8.dp, vertical = 5.dp), color = DashboardTokens.Amber, fontSize = 13.sp)
-            }
             action?.invoke()
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-            val rowHeight = (maxHeight / tutorialSections.size).coerceIn(24.dp, 48.dp)
-            key(section?.title) {
-                val scroll = if (section == null) sectionScroll else rememberScrollState()
-                Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
-                    message?.let { Text(it, color = DashboardTokens.Amber, fontSize = 13.sp) }
-                    if (section == null) {
-                        tutorialSections.forEach {
-                            TutorialRow(it.title, "›", rowHeight, true) { selected = it.title }
-                        }
-                    } else {
-                        Text(section.title, Modifier.padding(vertical = 4.dp), color = DashboardTokens.Muted,
-                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        section.lessons.forEach {
-                            TutorialRow(it.title, it.duration, rowHeight, false) { playing = it.title }
-                        }
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+            message?.let { Text(it, color = DashboardTokens.Amber, fontSize = 13.sp) }
+            for (section in tutorialSections) {
+                TutorialDivider(section)
+                for (lesson in section.lessons) {
+                    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Play tutorial") {
+                        playing = lesson.video
+                    }.heightIn(min = 36.dp).padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(lesson.title, Modifier.weight(1f), color = DashboardTokens.White,
+                            fontSize = 13.sp, lineHeight = 17.sp)
+                        Text(lesson.duration, color = DashboardTokens.Muted, fontSize = 12.sp)
                     }
                 }
             }
@@ -106,17 +100,21 @@ internal fun VideoTutorials(modifier: Modifier = Modifier, message: String? = nu
 }
 
 @Composable
-private fun TutorialRow(label: String, trailing: String, height: Dp,
-                        opensSection: Boolean, onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth()) {
-        HorizontalDivider(thickness = Dp.Hairline, color = DashboardTokens.PanelEdge)
-        Row(Modifier.fillMaxWidth().clickable(role = Role.Button,
-            onClickLabel = if (opensSection) "Open section" else "Play tutorial", onClick = onClick)
-            .heightIn(min = height).padding(vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), color = DashboardTokens.White, fontSize = 13.sp, lineHeight = 16.sp)
-            Text(trailing, color = if (opensSection) DashboardTokens.Amber else DashboardTokens.Muted,
-                fontSize = if (opensSection) 17.sp else 12.sp, lineHeight = 18.sp)
+private fun TutorialDivider(section: TutorialSection) {
+    val count = section.lessons.size
+    Row(Modifier.fillMaxWidth().clearAndSetSemantics {
+        heading()
+        contentDescription = "${section.title}, $count ${if (count == 1) "video" else "videos"}"
+    }.padding(top = 8.dp, bottom = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(section.title, color = DashboardTokens.Amber, fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp, lineHeight = 16.sp)
+        Box(Modifier.border(Dp.Hairline, DashboardTokens.PanelEdge, CircleShape)
+            .sizeIn(minWidth = 18.dp, minHeight = 18.dp), contentAlignment = Alignment.Center) {
+            Text(count.toString(), Modifier.padding(horizontal = 3.dp), color = DashboardTokens.Muted,
+                fontSize = 10.sp, lineHeight = 12.sp)
         }
+        HorizontalDivider(Modifier.weight(1f), thickness = Dp.Hairline, color = DashboardTokens.PanelEdge)
     }
 }

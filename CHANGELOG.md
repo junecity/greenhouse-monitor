@@ -2,6 +2,12 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-12-22 — Greenhouse Studio 2.50.7 (128) · Continuous tutorial list, release candidate
+
+- The dashboard lists lessons directly below each section heading, starting with Installation. Section counts come from the actual lesson lists. Fine dividers, aligned durations, and a spoken heading with the count distinguish groups. Playing a video preserves the position in the list.
+- Installed over 2.50.6 and verified playback of every bundled lesson in a constrained landscape card on Android 15. The 243 JVM tests passed and Android lint completed without errors.
+- The candidate still contains the earlier Shelly Wi-Fi narration. Keep the shop and stable Drive on the previous release pending a reviewed replacement.
+
 ## 2026-12-22 — Greenhouse Studio 2.50.6 (127) · Dashboard tutorial sections
 
 - The Tutorials card organizes 21 videos into five sections. Open a section, play a lesson, and return to the same list. The first section includes the Android installation walkthrough previously published with the project.
