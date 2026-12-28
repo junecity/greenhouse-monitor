@@ -2,6 +2,10 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-12-23 — Greenhouse Studio 2.50.15 (136) · Sensor status text
+
+- Reconstructed the compact 11 sp status line and regression fixture from the recorded release edits after the transient worktree expired. The signed 2.50.15 APK remains the reference for upgrade verification.
+
 ## 2026-12-23 — Greenhouse Studio 2.50.14 (135) · Connected sensors
 
 - Settings → Devices → Sensors shows added sensors in a separate card below the setup options. Scroll the card independently to reach more sensors. Sensor placement and editing remain on each row.

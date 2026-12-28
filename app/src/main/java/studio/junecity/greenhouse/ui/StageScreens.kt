@@ -886,7 +886,15 @@ private enum class SettingsCategory(val icon:DashboardIcon,val label:String?=nul
                                         sensor.updatedAtEpochMs == 0L && sensor.id.startsWith("shelly:") -> "Waiting for first reading"
                                         else -> "Offline"
                                     }
-                                    Text(listOfNotNull(assigned?.name ?: "Choose a greenhouse", sensor.zone.takeIf { assigned != null }, readingStatus).joinToString(" · "), color=DashboardTokens.Muted)
+                                    Text(
+                                        listOfNotNull(assigned?.name ?: "Choose a greenhouse",
+                                            sensor.zone.takeIf { assigned != null }, readingStatus).joinToString(" · "),
+                                        color = DashboardTokens.Muted,
+                                        fontSize = 11.sp,
+                                        lineHeight = 16.sp,
+                                        letterSpacing = 0.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
                                     if(local && expanded==sensor.id && sensor.greenhouseId!=state.preferences.activeGreenhouse.id) {
                                         ActionButton("Assign to ${state.preferences.activeGreenhouse.name}",d,t){onAssign(sensor.id,if (assigned == null) "Unassigned" else sensor.zone);expanded=null}
                                     }

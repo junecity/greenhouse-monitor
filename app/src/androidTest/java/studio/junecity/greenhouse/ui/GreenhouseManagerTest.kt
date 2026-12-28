@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import okhttp3.OkHttpClient
@@ -49,11 +51,15 @@ class GreenhouseManagerTest {
     }
 
     @Test fun connectedSensorsScrollBelowTheSetupActions() = withOwner {
-        val sensors = (1..24).map { GoveeSensor("sensor-$it", "H5179", "Bench sensor $it") }
+        val observedAt = System.currentTimeMillis() - 22 * 60_000L
+        val shelly = GoveeSensor(wifiSensorId("status-fixture"), WIFI_SENSOR_SKU, "Shelly H&T",
+            72.0, 32.0, true, observedAt, batteryPercent = 100, batteryObservedAt = observedAt)
+        val sensors = listOf(shelly) + (2..24).map { GoveeSensor("sensor-$it", "H5179", "Bench sensor $it") }
+        val preferences = AppPreferences(greenhouses = listOf(GreenhouseConfig(name = "A-Frame")))
         compose.activityRule.scenario.onActivity { activity ->
             activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             activity.setContent {
-                StageScreen(GreenhouseUiState(screen = AppScreen.Settings, standalone = true, sensors = sensors),
+                StageScreen(GreenhouseUiState(screen = AppScreen.Settings, standalone = true, sensors = sensors, preferences = preferences),
                     DeviceStatus(90, true, true), java.time.LocalDateTime.now(), {}, {}, {}, {},
                     { _, _, _ -> }, { _, _ -> }, {}, {}, { _, _, _ -> }, {}, Modifier.fillMaxSize(), openSensors = true)
             }
@@ -64,6 +70,10 @@ class GreenhouseManagerTest {
         val headingBounds = heading.fetchSemanticsNode().boundsInRoot
         assertTrue(setupBounds.bottom <= headingBounds.top)
         val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("A-Frame · Unassigned · Last read 22m ago", useUnmergedTree = true)
+            .assertIsDisplayed().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(1, layouts.single().lineCount)
         val preview = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
         try {
             java.io.File(instrumentation.targetContext.cacheDir, "connected-sensors.png").outputStream().use {
