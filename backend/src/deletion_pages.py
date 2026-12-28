@@ -30,7 +30,8 @@ PAGES = {
 def handler(event, context):
     route = event.get("requestContext", {}).get("routeKey")
     policy = route == "GET /privacy-policy"
-    if not policy and route not in PAGES:
+    terms = route == "GET /terms-of-service"
+    if not policy and not terms and route not in PAGES:
         return {"statusCode": 404, "body": ""}
     title, action, intro, message, details = PAGES.get(route, PAGES["GET /delete-account"])
     if policy:
@@ -63,6 +64,21 @@ def handler(event, context):
 <p>Database recovery points can retain earlier data for up to 35 days. Security access logs are retained for 30 days and administrator audit events normally expire after 365 days. Ask us about any additional retention before confirming.</p>
 <p>Downloaded files, exports and recordings on phones remain on those devices. To erase local app data, open Android Settings → Apps → Greenhouse Studio → Storage → Clear storage on each phone.</p></section>
 """
+    if terms:
+        title = "Terms of Service"
+        content = f"""<p>These terms apply when you use Greenhouse Studio, operated by Junecity LLC. By using the app, you agree to these terms.</p>
+<h2>Accounts and device access</h2>
+<p>Use only accounts, greenhouses, sensors and cameras you have permission to access. Protect your sign-in details and pairing codes. Remove access from phones you no longer control. Contact us if you suspect unauthorized access.</p>
+<h2>Monitoring and equipment</h2>
+<p>Readings, forecasts, alerts and video can be delayed or unavailable because of battery life, equipment, connectivity or phone settings. Check the time of the last reading. Use independent safeguards for heating, cooling and other critical equipment. Greenhouse Studio is not an emergency alarm system.</p>
+<h2>Camera use</h2>
+<p>Only record or share video where you have permission. Give any required notices and obtain consent where required. Save recordings you need before they expire.</p>
+<h2>Subscriptions</h2>
+<p>Google Play displays the price and renewal period before purchase. Recurring subscriptions renew until canceled. You can <a href="https://play.google.com/store/account/subscriptions">manage or cancel subscriptions through Google Play</a>. Uninstalling the app or deleting an account does not cancel billing. Refunds are subject to Google Play policies and applicable law.</p>
+<h2>Privacy and deletion</h2>
+<p>Our <a href="{base}/privacy-policy">privacy policy</a> explains how we handle information. You can request <a href="{base}/delete-data">removal of selected cloud recordings</a> or <a href="{base}/delete-account">deletion of your account and associated data</a>. Account deletion ends access for all devices using that account.</p>
+<h2>Questions</h2>
+<p>Contact Junecity LLC at <a href="mailto:{CONTACT}">{CONTACT}</a> with questions about these terms. Your rights under applicable consumer law still apply.</p></section>"""
     body = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">

@@ -1,4 +1,4 @@
-"""Add only the three read-only links to the current dedicated SAM template."""
+"""Add only the four read-only links to the current dedicated SAM template."""
 import json
 from pathlib import Path
 import sys
@@ -22,7 +22,7 @@ additions = {
         "ApiId":{"Ref":"Api"},"IntegrationType":"AWS_PROXY","PayloadFormatVersion":"2.0",
         "IntegrationUri":{"Fn::GetAtt":["PublicHelpFunction","Arn"]}}}
 }
-for key, path in (("DeleteAccount","delete-account"),("DeleteData","delete-data"),("PrivacyPolicy","privacy-policy")):
+for key, path in (("DeleteAccount","delete-account"),("DeleteData","delete-data"),("PrivacyPolicy","privacy-policy"),("TermsOfService","terms-of-service")):
     additions[key+"Invoke"] = {"Type":"AWS::Lambda::Permission", "Properties":{
         "FunctionName":{"Ref":"PublicHelpFunction"},"Action":"lambda:InvokeFunction",
         "Principal":"apigateway.amazonaws.com","SourceArn":{"Fn::Sub":

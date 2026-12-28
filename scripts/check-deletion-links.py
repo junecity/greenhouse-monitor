@@ -30,6 +30,7 @@ def verify(stack, environment, region, profile, email_pages=False):
                  ("DeleteDataUrl", "delete-data", "Delete data URL", "Delete selected data")]
         if email_pages:
             pages.append(("PrivacyPolicyUrl", "privacy-policy", "Privacy policy URL", "Privacy policy"))
+            pages.append(("TermsOfServiceUrl", "terms-of-service", "Terms of Service URL", "Terms of Service"))
         for key, path, label, title in pages:
             target = outputs[key]
             if target != base + "/" + path:
@@ -50,9 +51,9 @@ def verify(stack, environment, region, profile, email_pages=False):
                 if email_pages:
                     contact = "andre@junecity.studio"
                     expect(page.locator(f'a[href="mailto:{contact}"]').first).to_be_visible()
-                    for _, destination, _, _ in pages:
+                    for _, destination, _, _ in pages[:3]:
                         expect(page.locator(f'nav a[href="{base}/{destination}"]')).to_be_visible()
-                    if path != "privacy-policy":
+                    if path.startswith("delete-"):
                         action = page.locator("a.action")
                         expect(action).to_be_visible()
                         if not action.get_attribute("href").startswith(f"mailto:{contact}?subject="):
