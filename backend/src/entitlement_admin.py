@@ -25,7 +25,7 @@ def _account_for(event: dict) -> dict:
     else:
         require_resource_id(account_id)
         account = table.get_item(Key={"pk": f"ACCOUNT#{account_id}", "sk": "METADATA"}, ConsistentRead=True).get("Item")
-    if not account:
+    if not account or account.get("deletionId"):
         raise AccessDenied("account_not_found")
     return account
 

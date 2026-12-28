@@ -107,7 +107,7 @@ def reconcile(table, token, catalog_for, recently_purchased):
         return
     catalog = catalog_for(account, camera_archive.PRODUCT)
     metadata = table.get_item(Key={"pk": "ACCOUNT#" + account, "sk": "METADATA"}, ConsistentRead=True).get("Item", {})
-    if (catalog["accountBinding"] != binding or not owner.get("tenantId") or
+    if (metadata.get("deletionId") or catalog["accountBinding"] != binding or not owner.get("tenantId") or
             (metadata.get("accountId"), metadata.get("tenantId")) != (account, owner["tenantId"])):
         return
     key = {"pk": "ACCOUNT#" + account, "sk": "CAMERA_STORAGE"}

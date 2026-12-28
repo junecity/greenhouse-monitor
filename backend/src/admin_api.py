@@ -675,7 +675,7 @@ def set_customer_state(principal: AdminPrincipal, account_id: str, state: str, r
     table.update_item(
         Key={"pk": f"ACCOUNT#{account_id}", "sk": "METADATA"},
         UpdateExpression="SET #state=:state, stateChangedAt=:now, stateChangedBy=:actor",
-        ConditionExpression="attribute_exists(accountId)",
+        ConditionExpression="attribute_exists(accountId) AND attribute_not_exists(deletionId)",
         ExpressionAttributeNames={"#state": "state"},
         ExpressionAttributeValues={":state": state, ":now": int(time.time()), ":actor": principal.subject},
     )

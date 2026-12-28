@@ -405,7 +405,7 @@ def reconcile_notice(table, token, catalog_for, recently_purchased):
     if not account or not tenant or catalog_for(account, GREENHOUSE_FAMILY)["accountBinding"] != binding:
         return
     meta = table.get_item(Key={"pk": "ACCOUNT#" + account, "sk": "METADATA"}, ConsistentRead=True).get("Item", {})
-    if (meta.get("accountId"), meta.get("tenantId")) != (account, tenant):
+    if meta.get("deletionId") or (meta.get("accountId"), meta.get("tenantId")) != (account, tenant):
         return
     owner = Principal(account, tenant, "")
     plan = read(table, owner)

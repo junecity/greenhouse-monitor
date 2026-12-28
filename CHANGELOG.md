@@ -2,6 +2,11 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-12-28 — Greenhouse Studio 2.50.16 (137) · Account and privacy
+
+- Added native Android and AWS self-service account deletion, cloud clip selection, sign-in review, status receipts, scheduled cleanup and an isolated deployment gate. Support contact andre@junecity.studio.
+- Local SAM, backend, Android, upgrade and browser fixture checks passed. See docs/ACCOUNT_DELETION.md for live checks, release blockers and restoration constraints. Pending deployment.
+
 ## 2026-12-23 — Greenhouse Studio 2.50.15 (136) · Sensor status text
 
 - Reconstructed the compact 11 sp status line and regression fixture from the recorded release edits after the transient worktree expired. The signed 2.50.15 APK remains the reference for upgrade verification.

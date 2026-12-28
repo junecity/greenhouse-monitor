@@ -60,6 +60,8 @@ def subject_from(event) -> str:
 def principal_from(event) -> Principal:
     subject = subject_from(event)
     account = table.get_item(Key={"pk": f"USER#{subject}", "sk": "ACCOUNT"}, ConsistentRead=True).get("Item")
+    if account and account.get("deletionId"):
+        raise AccessDenied("account_deleted")
     if not account:
         raise AccessDenied("account_missing")
     account_metadata = table.get_item(
@@ -84,6 +86,8 @@ def device_principal_from(event) -> Principal:
     if not device or not device.get("enabled") or not hmac.compare_digest(str(device.get("deviceSecretHash", "")), supplied_hash):
         raise AccessDenied("device_credential_invalid")
     account = table.get_item(Key={"pk": f"ACCOUNT#{device['accountId']}", "sk": "METADATA"}, ConsistentRead=True).get("Item")
+    if account and account.get("deletionId"):
+        raise AccessDenied("account_deleted")
     if not account or account.get("state", "ACTIVE") != "ACTIVE":
         raise AccessDenied("account_suspended")
     return Principal(device["accountId"], device["tenantId"], device_id)
@@ -116,6 +120,8 @@ def bootstrap_account(event):
     subject = subject_from(event)
     claims = event.get("requestContext", {}).get("authorizer", {}).get("jwt", {}).get("claims", {})
     existing = table.get_item(Key={"pk": f"USER#{subject}", "sk": "ACCOUNT"}, ConsistentRead=True).get("Item")
+    if existing and existing.get("deletionId"):
+        raise AccessDenied("account_deleted")
     if existing:
         metadata = table.get_item(
             Key={"pk": f"ACCOUNT#{existing['accountId']}", "sk": "METADATA"},
@@ -139,7 +145,7 @@ def bootstrap_account(event):
         table.update_item(
             Key={"pk": f"ACCOUNT#{existing['accountId']}", "sk": "METADATA"},
             UpdateExpression=f"SET {', '.join(updates)}",
-            ConditionExpression="tenantId=:tenant",
+            ConditionExpression="tenantId=:tenant AND attribute_not_exists(deletionId)",
             ExpressionAttributeValues={**values, ":tenant": existing["tenantId"]},
         )
         return response(200, {"accountId": existing["accountId"], "tenantId": existing["tenantId"]})
@@ -166,6 +172,8 @@ def bootstrap_account(event):
         existing = table.get_item(Key={"pk": f"USER#{subject}", "sk": "ACCOUNT"}, ConsistentRead=True).get("Item")
         if not existing:
             raise
+        if existing.get("deletionId"):
+            raise AccessDenied("account_deleted")
         return response(200, {"accountId": existing["accountId"], "tenantId": existing["tenantId"]})
 
 
@@ -734,6 +742,9 @@ def request_server_pairing(event):
     code_hash = pairing_code_hash(body.get("pairingCode", ""))
     now = int(datetime.now(timezone.utc).timestamp())
     invitation = table.get_item(Key={"pk": f"PAIRING#{code_hash}", "sk": "SERVER_INVITATION"}, ConsistentRead=True).get("Item")
+    if invitation and table.get_item(Key={"pk": "ACCOUNT#" + invitation["accountId"], "sk": "METADATA"},
+                                ConsistentRead=True).get("Item", {}).get("deletionId"):
+        raise AccessDenied("pairing_request_invalid")
     if not invitation or int(invitation.get("expiresAt", 0)) <= now or invitation.get("requestedAt"):
         raise AccessDenied("expired_used_or_invalid_pairing_code")
     request_id = f"request-{uuid.uuid4().hex}"
@@ -873,6 +884,9 @@ def server_pairing_status(event):
     secret = str(body.get("deviceSecret") or "")
     request = table.get_item(Key={"pk": f"SERVER_PAIRING#{request_id}", "sk": "METADATA"}, ConsistentRead=True).get("Item")
     secret_hash = hashlib.sha256(secret.encode("utf-8")).hexdigest()
+    if request and table.get_item(Key={"pk": "ACCOUNT#" + request["accountId"], "sk": "METADATA"},
+                                ConsistentRead=True).get("Item", {}).get("deletionId"):
+        raise AccessDenied("pairing_request_invalid")
     if not request or request.get("serverDeviceId") != device_id or not hmac.compare_digest(str(request.get("deviceSecretHash", "")), secret_hash):
         raise AccessDenied("pairing_request_invalid")
     now = int(datetime.now(timezone.utc).timestamp())

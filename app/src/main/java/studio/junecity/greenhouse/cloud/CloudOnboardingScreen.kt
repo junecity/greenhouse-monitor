@@ -257,8 +257,9 @@ private fun CloudOnboarding(
                 onAuthenticated()
             }.onFailure {
                 if (it is CloudApiException && it.statusCode == 403 &&
-                    it.message in setOf("device_credential_invalid", "device_revoked", "device_disabled")) {
-                    secure.clearCloudEnrollment()
+                    it.message in setOf("device_credential_invalid", "device_revoked", "device_disabled", "account_deleted")) {
+                    if (it.message == "account_deleted") secure.forgetDeletedAccount(existingEnrollment)
+                    else secure.clearCloudEnrollment()
                     message = "This server is no longer authorized. Scan a new pairing code."
                 } else {
                     message = accountErrorMessage(it)
@@ -288,7 +289,16 @@ private fun CloudOnboarding(
                         onAuthenticated()
                     }
                 }
-            }.onFailure { message = accountErrorMessage(it); retryRestore(it) }
+            }.onFailure {
+                if (it is CloudApiException && it.statusCode == 403 && it.message == "account_deleted") {
+                    secure.forgetDeletedAccount(existingEnrollment)
+                    runCatching { auth.signOut() }
+                    message = "This account was deleted or is being deleted."
+                } else {
+                    message = accountErrorMessage(it)
+                    retryRestore(it)
+                }
+            }
             busy = false
         }
     }
@@ -360,6 +370,7 @@ private fun CloudOnboarding(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     PrimaryButton("Create free account", Modifier.fillMaxWidth(), busy) { open(OnboardingStep.Create) }
                     SecondaryButton("Sign in", Modifier.fillMaxWidth(), busy) { open(OnboardingStep.Auth) }
+                    studio.junecity.greenhouse.ui.PrivacyEntry()
                     TextButton(enabled = !busy, onClick = {
                         scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                             .setPrompt("Scan the server code shown on your client phone").setBeepEnabled(false).setOrientationLocked(false))

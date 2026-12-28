@@ -153,6 +153,41 @@ class SecureSettingsStore(private val context: Context) {
         context.getSystemService(android.app.NotificationManager::class.java).cancelAll()
     }
 
+    internal fun privacyReceipt(): String? = loadEncrypted("privacy_receipt")
+
+    internal fun savePrivacyReceipt(value: String) {
+        require(value.matches(Regex("[A-Za-z0-9_-]{43}")))
+        saveEncrypted("privacy_receipt", value)
+    }
+
+    // Only purge caches for the same enrollment that submitted the request.
+    // Never erase a different collector's workspace or send hardware commands.
+    internal fun forgetDeletedAccount(expected: CloudEnrollment?) = synchronized(enrollmentWrites) {
+        if (expected == null || cloudEnrollment() != expected) return@synchronized
+        val suffix = if (expected.isStandaloneClient()) "_standalone" else ""
+        clearCloudSession()
+        clearCloudEnrollment(explicitLogout = true)
+        prefs.edit().remove("last_logout_source").remove("viewer_device.${expected.tenantId}")
+            .remove("cloud_device_id").remove("cloud_greenhouse_id").commit()
+        if (expected.isStandaloneClient()) clearStandaloneKey()
+        if (expected.role == CloudDeviceRole.GreenhouseServer) {
+            clearCameraPairing()
+            clearGoveeApiKey()
+        }
+        val plans = context.getSharedPreferences("greenhouse_plan_access", Context.MODE_PRIVATE)
+        val edit = plans.edit()
+        plans.all.keys.filter { expected.tenantId.isNotBlank() && it.contains(JSONObject.quote(expected.tenantId)) }
+            .forEach { edit.remove(it) }
+        edit.apply()
+        AppPreferencesStore(context, suffix).clear()
+        ZoneAssignmentStore(context, suffix).clear()
+        CurrentSensorStore(context, suffix).clear()
+        val archive = if (expected.role == CloudDeviceRole.ViewerClient && !expected.isStandaloneClient())
+            studio.junecity.greenhouse.data.viewerHistorySuffix(expected) else suffix
+        studio.junecity.greenhouse.data.HistoryStore(context, archive).use { it.clear() }
+        context.getSystemService(android.app.NotificationManager::class.java).cancelAll()
+    }
+
     fun clearCloudEnrollment(explicitLogout: Boolean = false) = synchronized(enrollmentWrites) {
         ManagedServerUpdate.forgetEnrollment(context)
         // Delayed widget or monitor work can start in a new process immediately after sign-out.

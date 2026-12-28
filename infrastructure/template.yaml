@@ -3,6 +3,16 @@ Transform: AWS::Serverless-2016-10-31
 Description: Dedicated Greenhouse Monitor backend foundation. Not deployed by this repository.
 
 Parameters:
+  PrivacySupportEmail:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$'
+    Description: Approved monitored Junecity LLC privacy contact. Empty keeps the deletion feature closed.
+  PrivacyBaseOverride:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^https://[a-zA-Z0-9.-]+(/[a-zA-Z0-9_-]+)*$'
+    Description: Optional verified future HTTPS base including its mapping path, no trailing slash.
   EnableRecoveryBackup:
     Type: String
     Default: "false"
@@ -83,6 +93,7 @@ Rules:
         AssertDescription: Paid recording requires a verified Google Play notification sender.
 
 Conditions:
+  PrivacyCustomBase: !Not [!Equals [!Ref PrivacyBaseOverride, '']]
   HasReleaseBucket: !Not [!Equals [!Ref ServerReleaseBucketName, '']]
   CameraArchiveEnabled: !Equals [!Ref EnableCameraArchive, "true"]
   HasCameraArchiveBucketName: !Not [!Equals [!Ref CameraArchiveBucketName, '']]
@@ -669,7 +680,236 @@ Resources:
       TreatMissingData: notBreaching
       AlarmActions: [!Ref OperationsAlertTopic]
 
+  PrivacyLedger:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub greenhouse-monitor-${EnvironmentName}-privacy
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: {SSEEnabled: true}
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: expiresAt, Enabled: true}
+  PrivacyLoginDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: !Sub 'gh-login-${AWS::AccountId}-${Api}'
+      UserPoolId: !Ref UserPool
+      ManagedLoginVersion: 2
+  PrivacyWebClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub greenhouse-monitor-${EnvironmentName}-deletion
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      SupportedIdentityProviders: [COGNITO]
+      ExplicitAuthFlows: [ALLOW_REFRESH_TOKEN_AUTH]
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid]
+      ReadAttributes: [email]
+      WriteAttributes: [name]
+      CallbackURLs:
+        - !If [PrivacyCustomBase, !Sub '${PrivacyBaseOverride}/delete-account', !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}/${EnvironmentName}/delete-account']
+        - !If [PrivacyCustomBase, !Sub '${PrivacyBaseOverride}/delete-data', !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}/${EnvironmentName}/delete-data']
+      AccessTokenValidity: 5
+      IdTokenValidity: 5
+      RefreshTokenValidity: 1
+      TokenValidityUnits: {AccessToken: minutes, IdToken: minutes, RefreshToken: hours}
+  PrivacyLoginBranding:
+    Type: AWS::Cognito::ManagedLoginBranding
+    DependsOn: PrivacyLoginDomain
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientId: !Ref PrivacyWebClient
+      UseCognitoProvidedValues: true
+  PrivacyApiLog:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/greenhouse-monitor-${EnvironmentName}-privacy
+      RetentionInDays: 30
+  PrivacyWorkerLog:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/greenhouse-monitor-${EnvironmentName}-erasure
+      RetentionInDays: 30
+  PrivacyApiFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: PrivacyApiLog
+    Properties:
+      FunctionName: !Sub greenhouse-monitor-${EnvironmentName}-privacy
+      CodeUri: ../backend/src/
+      Handler: privacy_api.handler
+      Timeout: 27
+      Tracing: PassThrough
+      Environment:
+        Variables:
+          PRIVACY_TABLE: !Ref PrivacyLedger
+          PRIVACY_BASE: !If [PrivacyCustomBase, !Ref PrivacyBaseOverride, !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}/${EnvironmentName}']
+          PRIVACY_SUPPORT: !Ref PrivacySupportEmail
+          PRIVACY_BUCKET: !If [ProvisionCameraArchive, !Ref CameraArchiveBucket, ""]
+          WEB_CLIENT: !Ref PrivacyWebClient
+          ANDROID_CLIENT: !Ref AndroidUserPoolClient
+          LOGIN_ORIGIN: !Sub 'https://${PrivacyLoginDomain}.auth.${AWS::Region}.amazoncognito.com'
+          POOL_ID: !Ref UserPool
+          POOL_ISSUER: !Sub 'https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}'
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:ConditionCheckItem]
+              Resource: [!GetAtt ApplicationTable.Arn, !GetAtt PrivacyLedger.Arn]
+            - Effect: Allow
+              Action: cognito-idp:AdminGetUser
+              Resource: !GetAtt UserPool.Arn
+        - !If
+          - ProvisionCameraArchive
+          - Statement:
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt CameraArchiveBucket.Arn
+                Condition: {StringLike: {"s3:prefix": "movies/*"}}
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub '${CameraArchiveBucket.Arn}/movies/*'
+          - !Ref AWS::NoValue
+  PrivacyWorker:
+    Type: AWS::Serverless::Function
+    DependsOn: PrivacyWorkerLog
+    Properties:
+      FunctionName: !Sub greenhouse-monitor-${EnvironmentName}-erasure
+      CodeUri: ../backend/src/
+      Handler: privacy_worker.handler
+      Timeout: 180
+      MemorySize: 512
+      ReservedConcurrentExecutions: 1
+      Tracing: PassThrough
+      Environment:
+        Variables:
+          PRIVACY_TABLE: !Ref PrivacyLedger
+          PRIVACY_BUCKET: !If [ProvisionCameraArchive, !Ref CameraArchiveBucket, ""]
+          POOL_ID: !Ref UserPool
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:Scan, dynamodb:DeleteItem, dynamodb:PutItem]
+              Resource: !GetAtt ApplicationTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:UpdateItem]
+              Resource: !GetAtt PrivacyLedger.Arn
+            - Effect: Allow
+              Action: [cognito-idp:AdminGetUser, cognito-idp:AdminUserGlobalSignOut, cognito-idp:AdminDisableUser, cognito-idp:AdminDeleteUser]
+              Resource: !GetAtt UserPool.Arn
+            - Effect: Allow
+              Action: [kinesisvideo:DescribeSignalingChannel, kinesisvideo:DeleteSignalingChannel]
+              Resource: !Sub 'arn:${AWS::Partition}:kinesisvideo:${AWS::Region}:${AWS::AccountId}:channel/greenhouse-${EnvironmentName}-*/*'
+        - !If
+          - ProvisionCameraArchive
+          - Statement:
+              - Effect: Allow
+                Action: s3:ListBucketVersions
+                Resource: !GetAtt CameraArchiveBucket.Arn
+                Condition: {StringLike: {"s3:prefix": "movies/*"}}
+              - Effect: Allow
+                Action: [s3:DeleteObject, s3:DeleteObjectVersion]
+                Resource: !Sub '${CameraArchiveBucket.Arn}/movies/*'
+          - !Ref AWS::NoValue
+      Events:
+        Reconcile:
+          Type: Schedule
+          Properties:
+            Schedule: rate(1 minute)
+            Enabled: true
+  PrivacyWorkerAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Erasure workflow fault. Reconcile pending privacy requests.
+      AlarmActions: [!Ref OperationsAlertTopic]
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - {Name: FunctionName, Value: !Ref PrivacyWorker}
+      Period: 60
+      Statistic: Sum
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  # Separate resources keep the OAuth callback dependency out of the existing
+  # SAM OpenAPI body. Only the privacy operations accept the browser audience.
+  PrivacyJwt:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Properties:
+      ApiId: !Ref Api
+      Name: DeletionOnly
+      AuthorizerType: JWT
+      IdentitySource: ['$request.header.Authorization']
+      JwtConfiguration:
+        Issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}
+        Audience: [!Ref PrivacyWebClient, !Ref AndroidUserPoolClient]
+  PrivacyIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref Api
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt PrivacyApiFunction.Arn
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 29000
+  PrivacyInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref PrivacyApiFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/${EnvironmentName}/GET/delete-*
+  PrivacyStatusInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref PrivacyApiFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/${EnvironmentName}/POST/privacy*
+  DeleteAccountPage:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: GET /delete-account
+      AuthorizationType: NONE
+      Target: !Sub integrations/${PrivacyIntegration}
+  DeleteDataPage:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: GET /delete-data
+      AuthorizationType: NONE
+      Target: !Sub integrations/${PrivacyIntegration}
+  PrivacyReceipt:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: POST /privacy-status
+      AuthorizationType: NONE
+      Target: !Sub integrations/${PrivacyIntegration}
+  PrivacyChanges:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: POST /privacy/{action}
+      AuthorizationType: JWT
+      AuthorizerId: !Ref PrivacyJwt
+      Target: !Sub integrations/${PrivacyIntegration}
+
 Outputs:
+  DeleteAccountUrl:
+    Value: !If [PrivacyCustomBase, !Sub '${PrivacyBaseOverride}/delete-account', !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}/${EnvironmentName}/delete-account']
+  DeleteDataUrl:
+    Value: !If [PrivacyCustomBase, !Sub '${PrivacyBaseOverride}/delete-data', !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}/${EnvironmentName}/delete-data']
   GooglePlayPushAudience:
     Description: Set the Pub/Sub push subscription's custom OIDC audience to this value.
     Value: !Sub 'https://greenhouse-monitor-${EnvironmentName}-${AWS::AccountId}.${AWS::Region}.invalid/play-archive'

@@ -630,6 +630,7 @@ private enum class SettingsCategory(val icon:DashboardIcon,val label:String?=nul
                 }) { Text(if (zip == state.preferences.zipCode) "Refresh weather" else "Save ZIP") } },
                 dismissButton = { TextButton(onClick = { zip = state.preferences.zipCode; weatherOpen = false }) { Text("Cancel") } })
         }
+        item { PrivacyEntry() }
         item {
             val secure = remember { SecureSettingsStore(context) }
             val owner = secure.cloudEnrollment()

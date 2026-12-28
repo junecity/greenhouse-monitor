@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{{TITLE}} · Greenhouse Studio</title>
+<style nonce="{{NONCE}}">
+:root{color-scheme:dark;--muted:#bdc1c7;--amber:#ffb347;--line:#43464b}
+*{box-sizing:border-box}body{margin:0;background:#0c0e10;color:#fafafa;font:1rem/1.55 system-ui,sans-serif}
+main{max-width:46rem;margin:auto;padding:clamp(1rem,4vw,2rem)}
+header,nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.7rem}
+header strong{font-size:1.28rem}header span,p,li{color:var(--muted)}h1{font-size:clamp(1.8rem,6vw,2.6rem);line-height:1.15;margin:.5em 0}
+h2{font-size:1.16rem;margin:0 0 .4rem}p,ol{margin:.4rem 0 .9rem}ol{padding-left:1.35em}
+section,details{margin:1rem 0;padding:1.1rem;border:1px solid var(--line);border-radius:1.15rem;background:#17191c}
+a,summary{color:var(--amber);overflow-wrap:anywhere}summary{cursor:pointer;padding:.4rem 0}
+button,input{font:inherit;border:1px solid var(--line);border-radius:.8rem;min-height:48px;padding:.55rem .9rem}
+button{cursor:pointer;background:var(--amber);font-weight:700;color:#17191c;margin:.3rem .4rem .3rem 0}
+button.secondary{background:#26282c;color:#fff}button.danger{background:#ff9790}
+button:disabled{opacity:.65;cursor:wait}input{width:100%;background:#0c0e10;color:#fff}
+label{display:block;margin:.7rem 0}label.clip{display:flex;gap:.75rem;align-items:center;border-bottom:1px solid var(--line);padding:.55rem 0}
+input[type=checkbox]{width:1.4rem;height:1.4rem;min-height:0;flex:none;accent-color:var(--amber)}
+:focus-visible{outline:3px solid #72defd;outline-offset:3px}
+#message,.warning{color:#ffcc85}#message:empty{margin:0}#controls{overflow-wrap:anywhere}
+#choices{max-height:18rem;overflow:auto}small{font-size:.9rem;color:var(--muted)}
+body[data-mode="data"] .account,body[data-mode="account"] .data{display:none}
+</style>
+</head>
+<body data-mode="{{MODE}}">
+<main>
+<header><strong>Greenhouse Studio</strong><span>Junecity LLC</span></header>
+<section>
+<h1>{{TITLE}}</h1>
+<p class="account">Permanently delete your Greenhouse Studio account and its cloud data. All paired phones using this account will lose access, including people sharing these greenhouses. Monitoring, device uploads, remote viewing and alerts for this account will stop.</p>
+<p class="data">Keep your account and delete individual cloud camera recordings. Other clips, readings, devices and subscriptions stay in place. You can select up to 25 clips per request, even if your recording plan ended.</p>
+<ol>
+<li>Sign in with your Greenhouse Studio email and password. Use Forgot password on the sign-in page if needed.</li>
+<li class="account">Review your account and the consequences below.</li>
+<li class="data">Choose the recordings you want to remove and review the list.</li>
+<li>Save the private receipt. You can cancel until you confirm deletion.</li>
+</ol>
+<p class="warning">Deletion is permanent. Deleting an account or recording does not cancel Google Play subscriptions. To stop future charges, <a href="{{PLAY}}" target="_blank" rel="noopener noreferrer">manage subscriptions on Google Play</a> with the purchasing Google account.</p>
+<div id="controls"><button id="login">Sign in to review</button></div>
+<p id="message" role="status" aria-live="polite"></p>
+<noscript>Enable JavaScript in your browser to sign in, or use the support contact below.</noscript>
+</section>
+<section>
+<h2>What happens to your data?</h2>
+<p class="account">We remove your sign-in, profile, greenhouse setup, paired device credentials, backups, readings, alerts, cloud recordings, and our links to purchases. This affects every greenhouse owned by this account. Other accounts keep their own resources. No physical equipment commands are sent.</p>
+<p class="data">We remove the selected cloud files, their versions and recording details. A small deletion flag may remain for seven days to block repeat uploads. You can still sign in and use monitoring. This option covers cloud recordings only.</p>
+<p>Access to an account is blocked when its deletion is accepted. Existing short-lived media links may work for a few minutes. Regular processing should take minutes after a four-minute safety wait for uploads. Failed jobs retry. Check your receipt below and contact support if delayed.</p>
+<p>These pages cannot erase other phones, offline copies, exported files or your sensor’s Wi-Fi settings. On each phone, use Android Settings → Apps → Greenhouse Studio → Storage → Clear storage to erase local app data. Save anything you need first.</p>
+<details><summary>Retention and billing</summary>
+<p>Google Play keeps its own purchase records. Previously delivered messages and downloaded copies may remain with their recipients. Cloud recordings normally expire after seven days. Database recovery points can contain prior data for up to 35 days. Recovery must honor deletion requests before data returns to use. Routine API access logs have 30-day retention and administrator audit events have a 365-day expiry for security.</p>
+<p>We keep a private processing record until cleanup succeeds. A random receipt status is available for 30 days after completion. A one-way receipt fingerprint and completion time are kept for 37 days to prevent restoration. Expired database items may take additional time to clear. A new registration creates a new identity.</p>
+</details>
+</section>
+<section>
+<h2>Check a request after signing out</h2>
+<p>Keep your receipt private. It only shows processing status. If you lose it, contact support for help.</p>
+<form id="lookup"><label for="receipt">Private receipt</label>
+<input id="receipt" type="password" autocomplete="off" maxlength="43" required>
+<button class="secondary">Check status</button></form>
+<p id="result" role="status"></p>
+<p>Support: <a href="mailto:{{SUPPORT}}">{{SUPPORT}}</a></p>
+</section>
+<nav><a href="{{BASE}}/delete-account">Delete account</a><a href="{{BASE}}/delete-data">Delete selected data</a></nav>
+</main>
+<script nonce="{{NONCE}}">const settings={{CONFIG}};
+{{JS}}</script>
+</body></html>
