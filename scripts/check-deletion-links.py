@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright, expect
 
 
-def verify(stack, environment, region, profile):
+def verify(stack, environment, region, profile, email_pages=False):
     if not environment or stack != "greenhouse-monitor-" + environment:
         raise ValueError("Unexpected application stack")
     info = json.loads(subprocess.check_output([
@@ -26,10 +26,13 @@ def verify(stack, environment, region, profile):
     links = []
     with sync_playwright() as engine:
         browser = engine.chromium.launch(channel="chrome")
-        for suffix, label, title in (("account", "Delete account URL", "Delete account"),
-                                     ("data", "Delete data URL", "Delete selected data")):
-            target = outputs["Delete"+suffix.title()+"Url"]
-            if target != base + "/delete-" + suffix:
+        pages = [("DeleteAccountUrl", "delete-account", "Delete account URL", "Delete account"),
+                 ("DeleteDataUrl", "delete-data", "Delete data URL", "Delete selected data")]
+        if email_pages:
+            pages.append(("PrivacyPolicyUrl", "privacy-policy", "Privacy policy URL", "Privacy policy"))
+        for key, path, label, title in pages:
+            target = outputs[key]
+            if target != base + "/" + path:
                 raise ValueError("URL does not match the exact stage")
             for width in (360, 1280):
                 page = browser.new_page(viewport={"width": width, "height": 850}, service_workers="block")
@@ -44,9 +47,20 @@ def verify(stack, environment, region, profile):
                 expect(page.locator("h1")).to_have_text(title)
                 for name in ("Greenhouse Studio", "Junecity LLC"):
                     expect(page.get_by_text(name, exact=True).first).to_be_visible()
-                button = page.get_by_role("button", name="Sign in to review", exact=True)
-                expect(button).to_be_visible()
-                expect(button).to_be_enabled()
+                if email_pages:
+                    contact = "andre@junecity.studio"
+                    expect(page.locator(f'a[href="mailto:{contact}"]').first).to_be_visible()
+                    for _, destination, _, _ in pages:
+                        expect(page.locator(f'nav a[href="{base}/{destination}"]')).to_be_visible()
+                    if path != "privacy-policy":
+                        action = page.locator("a.action")
+                        expect(action).to_be_visible()
+                        if not action.get_attribute("href").startswith(f"mailto:{contact}?subject="):
+                            raise ValueError("Unexpected support destination")
+                else:
+                    button = page.get_by_role("button", name="Sign in to review", exact=True)
+                    expect(button).to_be_visible()
+                    expect(button).to_be_enabled()
                 if page.evaluate("document.documentElement.scrollWidth > innerWidth"):
                     raise ValueError("Horizontal overflow")
                 page.context.close()
@@ -61,4 +75,5 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     for name in ("stack", "environment", "region", "profile"):
         cli.add_argument("--" + name, required=True)
+    cli.add_argument("--email-pages", action="store_true")
     verify(**vars(cli.parse_args()))

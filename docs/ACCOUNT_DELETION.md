@@ -4,7 +4,15 @@ Junecity LLC · andre@junecity.studio · 2026-12-28
 
 ## Release boundary
 
-Both Play links are **Pending deployment**. No website, DNS, Play publication, production deployment or live account changes. AWS readback in us-east-1 found greenhouse-monitor-dev serving existing installations, no isolated greenhouse-monitor-stg, no deletion outputs and camera archive disabled on dev. Never use customer records to test cleanup. The release helper supplies the approved address. The bare SAM default keeps acceptance closed. Verify inbox delivery and support coverage, operational alarms, timing and retention wording with the owner before release.
+The owner authorized three read-only pages on the existing greenhouse-monitor-dev stack (live Android service). The links are public. Email requests go to andre@junecity.studio for manual verification. The self-service deletion worker and authenticated deletion features below remain undeployed. No DNS, website, Play publication or customer data changes.
+
+Use scripts/add-public-pages.py with the authorized stack's original get-template JSON and an output filename to overlay only these three routes. Preserve the original template, stack parameters and existing restricted role. The overlay has no customer data permissions. Keep this overlay in future updates until the self-service replacement also includes the policy. Verify with:
+
+```bash
+python3 scripts/check-deletion-links.py --stack greenhouse-monitor-dev --environment dev --region us-east-1 --profile greenhouse-dev --email-pages
+```
+
+The live deployment returned HTTP 200 for all three pages at both test sizes. Mail delivery, identity review and manual request fulfillment are separate operational checks. For rollback remove only the overlay resources using a reviewed change set and retain any submitted support requests. AWS readback in us-east-1 found greenhouse-monitor-dev serving existing installations, no isolated greenhouse-monitor-stg, no deletion outputs and camera archive disabled on dev. Never use customer records to test cleanup. The release helper supplies the approved address. The bare SAM default keeps acceptance closed. Verify inbox delivery and support coverage, operational alarms, timing and retention wording with the owner before release.
 
 Started in the separate codex/aws-account-deletion worktree. The older codex/shelly-wifi-history was 2.50.12 (133). The newest recoverable Android source was 2d35ac4, 2.50.14 (135). Recovered 2.50.15 (136) as d3c7de2 using the compact text change and signed APK as upgrade reference. Candidate 2.50.16 (137) keeps studio.junecity.greenhouse. Under Settings → General → Account and privacy or from onboarding, use a viewer or a phone without enrollment. Paired servers have help links. Log out stays independent. Android creates accounts with email and password, confirms email, and uses Cognito SRP. Select the username/password signup option. The browser OAuth client and Play billing do not add Android signup methods.
 
