@@ -2,6 +2,12 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-12-28 — Greenhouse Studio 2.50.18 (139) · Email verification
+
+- Fixed sign-in for unconfirmed accounts. Users can now enter a confirmation code or request a replacement from the verification screen. Includes the 2.50.17 account privacy and deletion links.
+- Passed 247 release unit tests and lint with no errors. Reproduced the old sign-in failure on an Android 15 emulator, then verified the verification screen and resend request after upgrading. The direct ARM APK also upgraded from 2.50.15 and launched.
+- Final confirmation with a user-entered code and physical phone sign-in remain unverified. No backend change is required.
+
 ## 2026-12-28 — Greenhouse Studio 2.50.16 (137) · Account and privacy
 
 - Added native Android and AWS self-service account deletion, cloud clip selection, sign-in review, status receipts, scheduled cleanup and an isolated deployment gate. Support contact andre@junecity.studio.

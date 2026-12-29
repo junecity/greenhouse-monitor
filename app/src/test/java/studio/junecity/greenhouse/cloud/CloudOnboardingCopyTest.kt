@@ -7,6 +7,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CloudOnboardingCopyTest {
+    @Test fun unconfirmedSignInOpensVerificationEvenWhenWrapped() {
+        class UserNotConfirmedException : Exception()
+        assertTrue(requiresEmailConfirmation(UserNotConfirmedException()))
+        assertTrue(requiresEmailConfirmation(Exception("Sign in failed", Exception("User is not confirmed."))))
+        assertTrue(requiresEmailConfirmation(Exception("Cognito UserNotConfirmedException")))
+    }
+
+    @Test fun otherSignInFailuresStayOnSignIn() {
+        assertFalse(requiresEmailConfirmation(Exception("Incorrect username or password.")))
+        assertFalse(requiresEmailConfirmation(Exception("Password reset required")))
+        assertFalse(requiresEmailConfirmation(Exception("Network timeout")))
+        assertFalse(requiresEmailConfirmation(kotlinx.coroutines.CancellationException("not confirmed")))
+    }
+
     @Test
     fun settingsUsesPortraitWhileMonitoringScreensRemainLandscape() {
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT, monitoringOrientation(monitoring = true, portraitMonitoringScreen = true))

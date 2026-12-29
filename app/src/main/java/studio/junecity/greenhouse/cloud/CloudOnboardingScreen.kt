@@ -385,7 +385,14 @@ private fun CloudOnboarding(
                         val manager = auth ?: return@PrimaryButton
                         val api = gateway ?: return@PrimaryButton
                         runAction {
-                            val result = manager.signIn(email, password)
+                            // Amplify can report the same Cognito state as a next step or a failure.
+                            val result = try {
+                                manager.signIn(email, password)
+                            } catch (error: Exception) {
+                                if (!requiresEmailConfirmation(error)) throw error
+                                open(OnboardingStep.Confirm)
+                                return@runAction
+                            }
                             if (!result.isSignedIn) {
                                 if (result.nextStep.signInStep == AuthSignInStep.CONFIRM_SIGN_UP) {
                                     open(OnboardingStep.Confirm)
@@ -598,6 +605,16 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+internal fun requiresEmailConfirmation(error: Throwable): Boolean {
+    if (error is kotlinx.coroutines.CancellationException) return false
+    return generateSequence(error) { it.cause }.take(6).any { cause ->
+        cause.javaClass.simpleName == "UserNotConfirmedException" ||
+            cause.message?.contains("UserNotConfirmedException", ignoreCase = true) == true ||
+            cause.message?.contains("not confirmed", ignoreCase = true) == true ||
+            (cause as? AuthException)?.recoverySuggestion?.contains("not confirmed", ignoreCase = true) == true
+    }
+}
+
 internal fun accountErrorMessage(error: Throwable): String {
     val raw = generateSequence(error) { it.cause }
         .take(6)
@@ -634,7 +651,7 @@ internal fun accountErrorMessage(error: Throwable): String {
         raw.contains("code", ignoreCase = true) &&
             (raw.contains("expired", ignoreCase = true) || raw.contains("mismatch", ignoreCase = true) || raw.contains("invalid", ignoreCase = true)) ->
             "That verification code is invalid or expired. Request a new code and try again."
-        raw.contains("not confirmed", ignoreCase = true) ->
+        requiresEmailConfirmation(error) ->
             "Verify this email with the confirmation code, then sign in."
         raw.contains("limit exceeded", ignoreCase = true) || raw.contains("too many", ignoreCase = true) ->
             "Too many attempts were made. Wait a few minutes, then try again."

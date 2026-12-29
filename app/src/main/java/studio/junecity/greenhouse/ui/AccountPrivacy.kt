@@ -1,5 +1,6 @@
 package studio.junecity.greenhouse.ui
 
+import studio.junecity.greenhouse.BuildConfig
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -32,7 +33,45 @@ internal fun PrivacyEntry() {
     val config = remember { CloudRuntime.configurationOrNull() } ?: return
     var open by remember { mutableStateOf(false) }
     TextButton(onClick = { open = true }) { Text("Account and privacy", color = DashboardTokens.Amber) }
-    if (open) AccountPrivacy(config) { open = false }
+    if (!open) return
+    if (BuildConfig.DEBUG) {
+        AccountPrivacy(config) { open = false }
+    } else {
+        PublicPrivacyLinks(config.apiBaseUrl.trimEnd('/')) { open = false }
+    }
+}
+
+@Composable
+private fun PublicPrivacyLinks(base: String, close: () -> Unit) {
+    val context = LocalContext.current
+    var failed by remember { mutableStateOf(false) }
+    val links = listOf(
+        "Privacy policy" to "privacy-policy",
+        "Terms of Service" to "terms-of-service",
+        "Request account deletion" to "delete-account",
+        "Request recording deletion" to "delete-data"
+    )
+    AlertDialog(
+        onDismissRequest = close,
+        containerColor = DashboardTokens.PanelRaised,
+        titleContentColor = Color.White,
+        textContentColor = Color.White,
+        title = { Text("Account and privacy") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Send deletion requests by email. We’ll verify ownership before removing any data.")
+                links.forEach { (label, path) ->
+                    TextButton(onClick = {
+                        failed = runCatching { context.browsePrivacy("$base/$path") }.isFailure
+                    }) { Text(label, color = DashboardTokens.Amber) }
+                }
+                if (failed) Text("Contact andre@junecity.studio for help.")
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = close) { Text("Close", color = DashboardTokens.Amber) }
+        }
+    )
 }
 
 private fun Context.browsePrivacy(url: String) {
