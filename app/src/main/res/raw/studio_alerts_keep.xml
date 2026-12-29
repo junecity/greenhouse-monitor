@@ -1,0 +1,3 @@
+<!-- Notification channels persist android.resource URIs using these sound names. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/temperature_pulse,@raw/temperature_sweep" />

@@ -403,11 +403,13 @@ private fun CloudOnboarding(
     ) {
         when (step) {
             OnboardingStep.Welcome -> {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     PrimaryButton("Create free account", Modifier.fillMaxWidth(), busy) { open(OnboardingStep.Create) }
-                    Spacer(Modifier.height(10.dp))
                     SecondaryButton("Sign in", Modifier.fillMaxWidth(), busy) { open(OnboardingStep.Auth) }
-                    Spacer(Modifier.height(4.dp))
                     studio.junecity.greenhouse.ui.PrivacyEntry()
                     TextButton(enabled = !busy, onClick = {
                         scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)

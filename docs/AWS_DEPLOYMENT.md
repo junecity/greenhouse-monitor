@@ -158,6 +158,8 @@ jarsigner -keystore /path/to/play-upload-keystore -signedjar greenhouse-play.aab
 jarsigner -verify greenhouse-play.aab
 ```
 
+Release builds run R8 and shrink unused resources. Archive `app/build/outputs/mapping/release/mapping.txt` privately beside each signed artifact before building the next variant. Play and direct updates can have different mappings even at the same version code. Confirm the Play bundle includes `BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map` and use the matching mapping when decoding crash reports. Keep dynamically resolved resource names and native callbacks covered by release tests.
+
 Use the registered upload key for the existing Play listing. Increment the version code for a new bundle if a development-configured build has already used the candidate’s code on any Play track. Internal testing against the actual customer backend before production rollout can use the same bundle when promoted. The owner should review the store listing’s video storage, retention and subscription disclosures. Record the observed purchase, renewal, cancellation and playback results for the release.
 
 To pause recording, set `EnableCameraArchive=false` and **keep the existing explicit bucket name**. The Lambda loses archive access while the private bucket, TLS policy and expiration continue. Turning off the AWS feature does not cancel Google Play renewals. Coordinate any permanent shutdown with the affected subscribers and their Play billing status.

@@ -2,6 +2,13 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-12-29 — Greenhouse Studio 2.50.21 (142) · Optimized releases and Welcome spacing
+
+- Updated Settings → General → What’s new with the latest three releases and a scrollable summary of the smaller app, Welcome spacing, automatic sign-in and first-time setup.
+- Enabled release R8 optimization, obfuscation and resource shrinking. Preserved named alarm resources, WebRTC callbacks, worker names and Cognito exception names. Saved separate Play and direct mappings locally and verified the Play bundle embeds its mapping. Uncompressed Play DEX fell from 52,073,120 to 9,341,136 bytes.
+- Applied 12 dp between all four Welcome actions. Verified spacing at 864 × 1928 and 640 × 1136 on Android 15. Checked upgrade from 141, both optimized variants launching, sign-in and signup screens, privacy dialog and pairing scanner.
+- Passed 251 JVM tests. Lint reported 0 errors and 168 warnings. R8 reported an AndroidX NavType compatibility warning. Physical sensors, live authentication, camera streaming and Play billing remain untested in the optimized app. Play Console has not scored this local build.
+
 ## 2026-12-29 — Greenhouse Studio 2.50.20 (141) · Welcome spacing and first signup
 
 - Centered the privacy and phone setup links below Sign in. Reduced the space around the links while preserving their touch targets. Other onboarding screens retain their original padding.

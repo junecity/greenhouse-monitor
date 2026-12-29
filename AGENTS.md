@@ -1,5 +1,9 @@
 # Greenhouse Monitor — Codex project memory (AGENTS.md)
 
+## Android release notes
+
+- For every release, update Settings → General → What’s new in StageScreens.kt before building. Show only the latest three releases, newest first. Use the installed version name and describe user-visible changes. Include matching notes in Google Play and record validation in CHANGELOG.md.
+
 ## 2026-12-22 · Greenhouse Wi-Fi network selection
 
 - Add Shelly Wi-Fi sensor offers a foreground scan for the greenhouse router. Show visible 2.4 GHz network names once and exclude ShellyHTG3 setup networks. Ask for the precise-location permission only when the user chooses to scan. Keep scan results and credentials local. Manual entry remains available for hidden networks and when scanning is unavailable.

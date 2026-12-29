@@ -25,8 +25,8 @@ android {
         minSdk = 29
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 141
-        versionName = "2.50.20"
+        versionCode = 142
+        versionName = "2.50.21"
         buildConfigField("boolean", "DIRECT_SERVER_UPDATES", directServerUpdates.toString())
         if (armOnlyBuild) {
             ndk {
@@ -40,6 +40,13 @@ android {
         buildConfigField("String", "GREENHOUSE_COGNITO_USER_POOL_ID", quotedBuildValue(cloudValue("GREENHOUSE_COGNITO_USER_POOL_ID")))
         buildConfigField("String", "GREENHOUSE_COGNITO_APP_CLIENT_ID", quotedBuildValue(cloudValue("GREENHOUSE_COGNITO_APP_CLIENT_ID")))
         buildConfigField("String", "GREENHOUSE_AWS_API_BASE_URL", quotedBuildValue(cloudValue("GREENHOUSE_AWS_API_BASE_URL")))
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
     }
     if (directServerUpdates) {
         for (type in listOf("debug", "release")) {

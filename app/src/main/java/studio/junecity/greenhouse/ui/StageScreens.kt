@@ -443,7 +443,16 @@ private enum class SettingsCategory(val icon:DashboardIcon,val label:String?=nul
             if (news) androidx.compose.material3.AlertDialog(onDismissRequest = { news = false },
                 containerColor = DashboardTokens.PanelRaised,
                 title = { Text("What’s new", color = Color.White) },
-                text = { Text("When adding a Shelly H&T Gen3 in Settings → Devices, tap Choose Wi-Fi network to find nearby 2.4 GHz networks.", color = DashboardTokens.White) },
+                text = {
+                    Column(
+                        Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text("${BuildConfig.VERSION_NAME} • Greenhouse Studio now takes up less space on your phone. The Welcome screen has evenly spaced buttons.", color = DashboardTokens.White)
+                        Text("2.50.20 • Returning users go straight to the Dashboard. Only new accounts see Quick start.", color = DashboardTokens.White)
+                        Text("2.50.19 • After you verify your email, you’re signed in automatically.", color = DashboardTokens.White)
+                    }
+                },
                 confirmButton = { PanelAction("Done") { news = false } })
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 PanelAction("What’s new") { news = true }
