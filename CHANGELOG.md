@@ -2,6 +2,11 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-12-29 — Greenhouse Studio 2.50.19 (140) · Sign in after verification
+
+- New accounts and returning users with pending verification can verify and sign in together. Credentials stay in memory during the code step and clear on leaving it. Registration requires a successful sign-in. A failed code can be retried.
+- Passed 249 release unit tests and release lint. Verified both signed artifacts and an Android 15 emulator upgrade from 139 to 140. Live end-to-end signup with a real email code remains untested.
+
 ## 2026-12-28 — Greenhouse Studio 2.50.18 (139) · Email verification
 
 - Fixed sign-in for unconfirmed accounts. Users can now enter a confirmation code or request a replacement from the verification screen. Includes the 2.50.17 account privacy and deletion links.

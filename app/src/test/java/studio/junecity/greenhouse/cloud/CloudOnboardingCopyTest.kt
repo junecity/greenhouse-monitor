@@ -7,6 +7,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CloudOnboardingCopyTest {
+    @Test fun verifiedAccountSignsInBeforeRegistration() = kotlinx.coroutines.runBlocking {
+        val calls = mutableListOf<String>()
+        signInAfterVerification({ calls += "sign in"; true }, { calls += "register" })
+        assertEquals(listOf("sign in", "register"), calls)
+    }
+
+    @Test fun additionalChallengeOrSignInErrorPreventsRegistration() = kotlinx.coroutines.runBlocking {
+        var registered = false
+        val unavailable = java.io.IOException("offline")
+        assertTrue(runCatching {
+            signInAfterVerification({ false }, { registered = true })
+        }.exceptionOrNull() is IllegalStateException)
+        assertEquals(unavailable, runCatching {
+            signInAfterVerification({ throw unavailable }, { registered = true })
+        }.exceptionOrNull())
+        assertFalse(registered)
+    }
+
     @Test fun unconfirmedSignInOpensVerificationEvenWhenWrapped() {
         class UserNotConfirmedException : Exception()
         assertTrue(requiresEmailConfirmation(UserNotConfirmedException()))

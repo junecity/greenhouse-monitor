@@ -341,9 +341,28 @@ private fun CloudOnboarding(
 
     fun open(next: OnboardingStep) {
         step = next
-        password = ""
+        // Only the in-memory confirmation flow may reuse the submitted password.
+        if (next != OnboardingStep.Confirm) password = ""
         confirmationCode = ""
         message = null
+    }
+    suspend fun finishAccount(manager: CognitoAuthManager, api: AuthenticatedCloudGateway) {
+        val submittedPassword = password
+        password = ""
+        confirmationCode = ""
+        message = "Signing in…"
+        try {
+            signInAfterVerification(
+                signIn = { manager.signIn(email, submittedPassword).isSignedIn },
+                register = { onComplete(registerViewer(manager, api), true) }
+            )
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            // The code has already been consumed. Never ask for it again on retry.
+            open(OnboardingStep.Auth)
+            message = "Email verified. " + accountErrorMessage(error)
+        }
     }
     CloudSetupShell(
         title = when (step) {
@@ -378,8 +397,8 @@ private fun CloudOnboarding(
                 }
             }
             OnboardingStep.Auth -> {
-                CloudField(email, { email = it }, "Email", KeyboardType.Email)
-                CloudField(password, { password = it }, "Password", KeyboardType.Password, password = true)
+                CloudField(email, { if (!busy) email = it }, "Email", KeyboardType.Email)
+                CloudField(password, { if (!busy) password = it }, "Password", KeyboardType.Password, password = true)
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     PrimaryButton("Sign in", Modifier.fillMaxWidth(), busy) {
                         val manager = auth ?: return@PrimaryButton
@@ -423,8 +442,8 @@ private fun CloudOnboarding(
                 }
             }
             OnboardingStep.Create -> {
-                CloudField(email, { email = it }, "Email", KeyboardType.Email)
-                CloudField(password, { password = it }, "Password", KeyboardType.Password, password = true)
+                CloudField(email, { if (!busy) email = it }, "Email", KeyboardType.Email)
+                CloudField(password, { if (!busy) password = it }, "Password", KeyboardType.Password, password = true)
                 PasswordHint()
                 PrimaryButton("Create account", Modifier.fillMaxWidth(), busy) {
                     val manager = auth ?: return@PrimaryButton
@@ -433,10 +452,11 @@ private fun CloudOnboarding(
                         return@PrimaryButton
                     }
                     newAccountPasswordIssue(password)?.let { message = it; return@PrimaryButton }
+                    val api = gateway ?: return@PrimaryButton
                     runAction {
                         val result = manager.signUp(email.trim(), password)
-                        open(if (result.isSignUpComplete) OnboardingStep.Auth else OnboardingStep.Confirm)
-                        if (result.isSignUpComplete) message = "Account created. Sign in to continue."
+                        if (result.isSignUpComplete) finishAccount(manager, api)
+                        else open(OnboardingStep.Confirm)
                     }
                 }
                 TextButton(enabled = !busy, onClick = { open(OnboardingStep.Auth) }) {
@@ -448,13 +468,16 @@ private fun CloudOnboarding(
             }
             OnboardingStep.Confirm -> {
                 Text(email, color = DashboardTokens.Muted, fontSize = 16.sp)
-                CloudField(confirmationCode, { confirmationCode = it }, "Verification code", KeyboardType.Number)
-                PrimaryButton("Verify email", Modifier.fillMaxWidth(), busy) {
+                CloudField(confirmationCode, { if (!busy) confirmationCode = it }, "Verification code", KeyboardType.Number)
+                PrimaryButton("Verify and sign in", Modifier.fillMaxWidth(), busy || confirmationCode.isBlank()) {
                     val manager = auth ?: return@PrimaryButton
+                    val api = gateway ?: return@PrimaryButton
                     runAction {
-                        manager.confirmSignUp(email, confirmationCode)
-                        open(OnboardingStep.Auth)
-                        message = "Email verified. Sign in to continue."
+                        if (manager.confirmSignUp(email, confirmationCode).isSignUpComplete) {
+                            finishAccount(manager, api)
+                        } else {
+                            message = "Email verification is incomplete. Request a new code and try again."
+                        }
                     }
                 }
                 TextButton(enabled = !busy, onClick = resend@{
@@ -470,8 +493,8 @@ private fun CloudOnboarding(
             }
             OnboardingStep.ResetPassword -> {
                 Text(email, color = DashboardTokens.Muted, fontSize = 16.sp)
-                CloudField(confirmationCode, { confirmationCode = it }, "Reset code", KeyboardType.Number)
-                CloudField(password, { password = it }, "New password", KeyboardType.Password, password = true)
+                CloudField(confirmationCode, { if (!busy) confirmationCode = it }, "Reset code", KeyboardType.Number)
+                CloudField(password, { if (!busy) password = it }, "New password", KeyboardType.Password, password = true)
                 PasswordHint()
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     PrimaryButton("Save new password", Modifier.fillMaxWidth(), busy) {
@@ -603,6 +626,14 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+internal suspend fun signInAfterVerification(
+    signIn: suspend () -> Boolean,
+    register: suspend () -> Unit
+) {
+    check(signIn()) { "Additional account verification is required" }
+    register()
 }
 
 internal fun requiresEmailConfirmation(error: Throwable): Boolean {
