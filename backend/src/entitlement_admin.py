@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import time
 
@@ -47,9 +48,9 @@ def handler(event, context):
             ":adminSort": f"{int(account.get('createdAt', now)):020d}#{account_id}",
         }
         if action == "GRANT_COMPLIMENTARY":
-            names["#source"] = "source"
+            names.update({"#source": "source", "#plan": "plan"})
             expression = (
-                "SET plan=:plan, #state=:state, #source=:source, features=:features, "
+                "SET #plan=:plan, #state=:state, #source=:source, features=:features, "
                 "verifiedAt=:now, adminEntity=:adminEntity, adminSort=:adminSort, lastAdminRequestId=:audit, "
                 "entitlementRevision=if_not_exists(entitlementRevision,:zero)+:one "
                 "REMOVE expiresAt"
@@ -67,9 +68,9 @@ def handler(event, context):
             )
             values.update({":state": "REVOKED", ":features": [], ":zero": 0})
         else:
-            names["#source"] = "source"
+            names.update({"#source": "source", "#plan": "plan"})
             expression = (
-                "SET plan=:plan, #state=:state, #source=:source, features=:features, "
+                "SET #plan=:plan, #state=:state, #source=:source, features=:features, "
                 "verifiedAt=:now, adminEntity=:adminEntity, adminSort=:adminSort, lastAdminRequestId=:audit, "
                 "entitlementRevision=if_not_exists(entitlementRevision,:zero)+:one "
                 "REMOVE expiresAt"
@@ -94,5 +95,9 @@ def handler(event, context):
         }
     except AccessDenied as error:
         return {"statusCode": 403, "error": str(error)}
-    except ClientError:
+    except ClientError as error:
+        code = error.response.get("Error", {}).get("Code", "Unknown")
+        logging.getLogger(__name__).error("Entitlement operation %s failed (%s)", action, code)
+        if code == "ConditionalCheckFailedException":
+            return {"statusCode": 409, "error": "entitlement_conflict"}
         return {"statusCode": 503, "error": "dependency_error"}

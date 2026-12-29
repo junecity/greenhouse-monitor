@@ -2,6 +2,11 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-12-29 — Complimentary Live View grant repair
+
+- Escaped the DynamoDB reserved word `plan` in EntitlementAdminFunction grant and reset operations. Log only the action and AWS error code on dependency failure. Return 409 for conditional conflicts.
+- Six tests passed. Compared processed templates and deployed only EntitlementAdminFunction code to greenhouse-monitor-dev. Stack UPDATE_COMPLETE. Verified the function digest, live grant, revoke and reset with isolated records, cleanup and unchanged reviewer access. No Android changes. Camera playback and recording were not tested.
+
 ## 2026-12-29 — Greenhouse Studio 2.50.21 (142) · Optimized releases and Welcome spacing
 
 - Updated Settings → General → What’s new with the latest three releases and a scrollable summary of the smaller app, Welcome spacing, automatic sign-in and first-time setup.
