@@ -51,7 +51,9 @@ data class AccountDevice(
     val sensorHumidityMode: Boolean = false
 )
 
-data class CloudAccount(val accountId: String, val tenantId: String)
+data class CloudAccount(val accountId: String, val tenantId: String, val newlyCreated: Boolean = false) {
+    fun needsQuickStart(afterSignUp: Boolean) = afterSignUp && newlyCreated
+}
 
 data class CloudGreenhouse(val id: String, val tenantId: String)
 

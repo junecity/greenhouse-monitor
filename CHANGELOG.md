@@ -2,6 +2,12 @@
 
 All meaningful changes must be recorded here, newest first. Each entry should include date (YYYY-MM-DD), branch/commit where known, Added/Changed/Fixed, validation performed, and limitations. Do not claim untested work is working.
 
+## 2026-12-29 — Greenhouse Studio 2.50.20 (141) · Welcome spacing and first signup
+
+- Centered the privacy and phone setup links below Sign in. Reduced the space around the links while preserving their touch targets. Other onboarding screens retain their original padding.
+- Show viewer Quick start only after signup or email confirmation creates the cloud account. Regular sign-in and restored accounts skip setup even on another phone. Server pairing is unchanged.
+- Passed 251 release unit tests including simulated new and existing accounts. Live account routing remains unverified. Verified an in-place upgrade from build 140 and inspected the Welcome screen on an Android 15 emulator at 864 × 1928 and 640 × 1136. Physical phone appearance remains unverified.
+
 ## 2026-12-29 — Greenhouse Studio 2.50.19 (140) · Sign in after verification
 
 - New accounts and returning users with pending verification can verify and sign in together. Credentials stay in memory during the code step and clear on leaving it. Registration requires a successful sign-in. A failed code can be retried.

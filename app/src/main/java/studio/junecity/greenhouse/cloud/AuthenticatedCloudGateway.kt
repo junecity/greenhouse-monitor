@@ -34,8 +34,10 @@ class AuthenticatedCloudGateway(
     init { require((tokens == null) != (deviceSecret == null)) { "Exactly one cloud credential is required" } }
 
     suspend fun bootstrap(): CloudAccount {
-        val json = request("POST", "/v1/bootstrap")
-        return CloudAccount(json.getString("accountId"), json.getString("tenantId"))
+        // The body is identical for a newly created account (201) and an existing one (200).
+        val (status, body) = requestWithStatus("POST", "/v1/bootstrap", null)
+        val json = requireNotNull(body)
+        return CloudAccount(json.getString("accountId"), json.getString("tenantId"), newlyCreated = status == 201)
     }
 
     suspend fun registerServerDevice(greenhouseId: String): RegisteredDevice = CloudJsonCodec.device(
@@ -314,7 +316,10 @@ class AuthenticatedCloudGateway(
     private suspend fun request(method: String, path: String, body: JSONObject? = null): JSONObject =
         requestOrNull(method, path, body) ?: JSONObject()
 
-    private suspend fun requestOrNull(method: String, path: String, body: JSONObject? = null): JSONObject? = withContext(Dispatchers.IO) {
+    private suspend fun requestOrNull(method: String, path: String, body: JSONObject? = null): JSONObject? =
+        requestWithStatus(method, path, body).second
+
+    private suspend fun requestWithStatus(method: String, path: String, body: JSONObject?): Pair<Int, JSONObject?> = withContext(Dispatchers.IO) {
         val authenticatedPath = if (deviceSecret != null) "/v1/device" + path.removePrefix("/v1") else path
         val builder = Request.Builder().url(config.baseUrl.trimEnd('/') + authenticatedPath)
             .header("x-greenhouse-device-id", config.deviceId)
@@ -337,7 +342,7 @@ class AuthenticatedCloudGateway(
                 val reason = runCatching { JSONObject(content).optString("error") }.getOrNull().orEmpty()
                 throw CloudApiException(response.code, reason.ifBlank { "Cloud request failed" })
             }
-            if (response.code == 204 || content.isBlank()) null else JSONObject(content)
+            response.code to (if (response.code == 204 || content.isBlank()) null else JSONObject(content))
         }
     }
 

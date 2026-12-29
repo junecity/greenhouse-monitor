@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -139,7 +140,13 @@ internal fun CloudOnboardingGate(
         (configuration == null || (enrollment != null && sessionValidated))
 
     val guidePrefs = remember { context.getSharedPreferences("first_run_guide", Context.MODE_PRIVATE) }
-    var pending by remember { mutableStateOf(guidePrefs.getString("pending", null)) }
+    // Only a paired server resumes setup across launches. A viewer's guide belongs
+    // to the new-account flow, never to a previous login on this phone.
+    var pending by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(guidePrefs.getString("pending", null).takeIf {
+            enrollment?.role == CloudDeviceRole.GreenhouseServer
+        })
+    }
     val showGuide = showMonitoring && pending != null && pending == enrollment?.deviceId
     fun finishGuide() {
         guidePrefs.edit().remove("pending").apply()
@@ -166,7 +173,13 @@ internal fun CloudOnboardingGate(
                 val returning = secure.returningViewer(it)
                 if (needsGuide && returning == null) {
                     pending = it.deviceId
-                    guidePrefs.edit().putString("pending", it.deviceId).apply()
+                    if (it.role == CloudDeviceRole.GreenhouseServer) {
+                        guidePrefs.edit().putString("pending", it.deviceId).apply()
+                    } else {
+                        guidePrefs.edit().remove("pending").apply()
+                    }
+                } else {
+                    finishGuide()
                 }
                 val active = returning ?: it
                 secure.acceptCloudEnrollment(active)
@@ -227,13 +240,14 @@ private fun CloudOnboarding(
         }
     }
 
-    suspend fun registerViewer(manager: CognitoAuthManager, api: AuthenticatedCloudGateway): CloudEnrollment {
+    suspend fun registerViewer(manager: CognitoAuthManager, api: AuthenticatedCloudGateway, afterSignUp: Boolean = false) {
         val account = api.bootstrap()
         val viewerId = secure.viewerDeviceId(account.tenantId)
         val viewerApi = manager.gateway(viewerId)
         val registered = viewerApi.registerClientDevice()
         val greenhouse = resolveClientGreenhouse(null, registered.greenhouseId, viewerApi::devices)
-        return CloudEnrollment(viewerId, greenhouse, CloudDeviceRole.ViewerClient, tenantId = registered.tenantId)
+        val viewer = CloudEnrollment(viewerId, greenhouse, CloudDeviceRole.ViewerClient, tenantId = registered.tenantId)
+        onComplete(viewer, account.needsQuickStart(afterSignUp))
     }
 
     var restoreAttempt by remember(existingEnrollment) { mutableIntStateOf(0) }
@@ -272,7 +286,7 @@ private fun CloudOnboarding(
             runCatching {
                 if (!secure.requiresSignIn() && auth.isSignedIn()) {
                     if (existingEnrollment == null) {
-                        onComplete(registerViewer(auth, gateway), true)
+                        registerViewer(auth, gateway)
                         return@runCatching
                     }
                     val registered = gateway.currentDevice()
@@ -281,7 +295,7 @@ private fun CloudOnboarding(
                     if (existingEnrollment.role == CloudDeviceRole.ViewerClient && existingEnrollment.tenantId.isNotBlank() &&
                         existingEnrollment.tenantId != registered.tenantId) {
                         val nextHouse = resolveClientGreenhouse(null,registered.greenhouseId,gateway::devices)
-                        onComplete(CloudEnrollment(deviceId,nextHouse,CloudDeviceRole.ViewerClient,tenantId=registered.tenantId),true)
+                        onComplete(CloudEnrollment(deviceId,nextHouse,CloudDeviceRole.ViewerClient,tenantId=registered.tenantId), false)
                     } else {
                         if (greenhouse.isNotBlank() && greenhouse != existingEnrollment.greenhouseId || existingEnrollment.tenantId != registered.tenantId) {
                             secure.saveCloudEnrollment(existingEnrollment.copy(greenhouseId = greenhouse, tenantId = registered.tenantId))
@@ -354,7 +368,7 @@ private fun CloudOnboarding(
         try {
             signInAfterVerification(
                 signIn = { manager.signIn(email, submittedPassword).isSignedIn },
-                register = { onComplete(registerViewer(manager, api), true) }
+                register = { registerViewer(manager, api, afterSignUp = true) }
             )
         } catch (cancel: kotlinx.coroutines.CancellationException) {
             throw cancel
@@ -382,18 +396,23 @@ private fun CloudOnboarding(
             OnboardingStep.ServerApproval -> "Approve this phone in Settings → Connectivity on your signed-in client."
         },
         message = message,
-        busy = busy
+        busy = busy,
+        cardPadding = if (step == OnboardingStep.Welcome) {
+            PaddingValues(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 8.dp)
+        } else PaddingValues(24.dp)
     ) {
         when (step) {
             OnboardingStep.Welcome -> {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     PrimaryButton("Create free account", Modifier.fillMaxWidth(), busy) { open(OnboardingStep.Create) }
+                    Spacer(Modifier.height(10.dp))
                     SecondaryButton("Sign in", Modifier.fillMaxWidth(), busy) { open(OnboardingStep.Auth) }
+                    Spacer(Modifier.height(4.dp))
                     studio.junecity.greenhouse.ui.PrivacyEntry()
                     TextButton(enabled = !busy, onClick = {
                         scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                             .setPrompt("Scan the server code shown on your client phone").setBeepEnabled(false).setOrientationLocked(false))
-                    }) { Text("Set up a greenhouse phone", color = DashboardTokens.Amber) }
+                    }) { Text("Set up a greenhouse phone", color = DashboardTokens.Amber, textAlign = TextAlign.Center) }
                 }
             }
             OnboardingStep.Auth -> {
@@ -419,7 +438,7 @@ private fun CloudOnboarding(
                                 }
                                 error("Additional account verification is required")
                             }
-                            onComplete(registerViewer(manager, api), true)
+                            registerViewer(manager, api)
                         }
                     }
                     TextButton(enabled = !busy, onClick = forgot@{
@@ -542,6 +561,7 @@ internal fun CloudSetupShell(
     message: String? = null,
     busy: Boolean = false,
     compact: Boolean = false,
+    cardPadding: PaddingValues = PaddingValues(if (compact) 16.dp else 24.dp),
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().background(DashboardTokens.BackgroundDeep).imePadding()) {
@@ -559,13 +579,13 @@ internal fun CloudSetupShell(
                 OnboardingHeader(title, subtitle, Modifier.fillMaxWidth().widthIn(max = 480.dp).padding(horizontal = 6.dp),
                     if (compact) 27 else 31, compact)
                 Spacer(Modifier.height(if (compact) 14.dp else 24.dp))
-                OnboardingCard(Modifier.fillMaxWidth().widthIn(max = 480.dp), busy, message, compact, content)
+                OnboardingCard(Modifier.fillMaxWidth().widthIn(max = 480.dp), busy, message, cardPadding, content)
             }
         } else {
             val outer = if (maxWidth < 900.dp) 24.dp else 48.dp
             Row(Modifier.fillMaxSize().padding(outer), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                 OnboardingHeader(title, subtitle, Modifier.weight(.42f).fillMaxHeight().padding(22.dp), 36)
-                OnboardingCard(Modifier.weight(.58f).fillMaxHeight().verticalScroll(rememberScrollState()), busy, message, compact, content)
+                OnboardingCard(Modifier.weight(.58f).fillMaxHeight().verticalScroll(rememberScrollState()), busy, message, cardPadding, content)
             }
         }
     }
@@ -592,13 +612,13 @@ private fun OnboardingCard(
     modifier: Modifier,
     busy: Boolean,
     message: String?,
-    compact: Boolean,
+    cardPadding: PaddingValues,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
         modifier.clip(RoundedCornerShape(28.dp))
             .background(DashboardTokens.Panel).border(1.dp, DashboardTokens.PanelEdge, RoundedCornerShape(28.dp))
-            .padding(if (compact) 16.dp else 24.dp),
+            .padding(cardPadding),
         verticalArrangement = Arrangement.Center
     ) {
         if (busy) CircularProgressIndicator(color = DashboardTokens.Amber, modifier = Modifier.size(34.dp))
